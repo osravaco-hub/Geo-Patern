@@ -59,3 +59,16 @@ export function randomizeExtras(type: PatternId): Record<string, number> {
   }
   return out;
 }
+
+// Patrones cuyo dibujo usa los pines (ver patternDraw.ts). La interfaz solo ofrece pines en estos.
+//  - 'density': los puntos son más grandes cerca de cada pin
+//  - 'center': el centro del patrón se desplaza hacia el pin
+export const PIN_PATTERNS: Partial<Record<PatternId, 'density' | 'center'>> = {
+  halftoneDots: 'density',
+  concentricCircles: 'center',
+  concentricNoiseRings: 'center',
+  squareSpiral: 'center',
+};
+
+export const supportsPins = (type: PatternId): boolean => type in PIN_PATTERNS;
+export const pinEffect = (type: PatternId): 'density' | 'center' => PIN_PATTERNS[type] ?? 'density';

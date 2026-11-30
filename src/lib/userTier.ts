@@ -145,3 +145,6 @@ export const LOCKING_ENABLED = true;
 
 // Máximo de colores en la paleta del editor (Free: 3, Pro: ilimitado/6+)
 export const MAX_PALETTE_COLORS: Record<UserTier, number> = { free: 3, pro: 12 };
+
+// Máximo de pines de densidad en el editor
+export const MAX_PINS: Record<UserTier, number> = { free: 1, pro: 12 };
