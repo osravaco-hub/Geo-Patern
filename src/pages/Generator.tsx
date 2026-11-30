@@ -2,11 +2,11 @@ import { useState, useCallback } from 'react';
 import { useTheme } from '../hooks/useTheme';
 import { PatternConfig, defaultConfig, PatternId, PATTERN_DEFINITIONS, generateSVG } from '../lib/patterns';
 import {
-  LOCKING_ENABLED, MAX_PALETTE_COLORS, getUserTier, canDownload,
+  LOCKING_ENABLED, MAX_PALETTE_COLORS, MAX_PINS, getUserTier, canDownload,
   getRemainingDownloads, recordDownload,
 } from '../lib/userTier';
 import { CanvasRatio, ExportFormat, ExportResolution, RATIOS, exportPattern, triggerDownload, ratioDims, svgToCss, copyText } from '../lib/export';
-import { getPatternParams, randomizeExtras } from '../lib/patternParams';
+import { getPatternParams, randomizeExtras, supportsPins } from '../lib/patternParams';
 import { SavedPattern, savePattern } from '../lib/savedPatterns';
 import Header from '../components/Header';
 import EditorCanvas from '../components/EditorCanvas';
@@ -52,6 +52,8 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
 
   const tier = LOCKING_ENABLED ? getUserTier(user) : 'pro';
   const maxColors = MAX_PALETTE_COLORS[tier];
+  const maxPins = MAX_PINS[tier];
+  const pinsAvailable = supportsPins(config.type);
   const title = t(`pattern.${config.type}` as const);
   const askPro = useCallback((feature: string) => { setUpsellFeature(feature); setShowUpsell(true); }, []);
 
@@ -126,12 +128,13 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
           {/* Canvas - sticky en desktop */}
           <div className="sticky top-[76px] z-20 lg:bg-transparent lg:backdrop-blur-none py-2 lg:py-0">
             <EditorCanvas config={config} seed={seed} ratio={ratio} viewMode={viewMode}
-              pinMode={pinMode && config.type === 'halftoneDots'} selectedPin={selPin}
+              pinMode={pinMode && pinsAvailable} selectedPin={selPin}
+              maxPins={maxPins} onPinLimit={() => { if (tier !== 'pro') askPro(t('gen.morePins')); }}
               onPinsChange={pins => setConfig(p => ({ ...p, pins }))} onSelectPin={setSelPin} />
           </div>
 
-          {/* Pines (solo halftoneDots modo color) */}
-          {config.type === 'halftoneDots' && viewMode === 'color' && (
+          {/* Pines (solo en los patrones que los soportan, en la vista de color) */}
+          {pinsAvailable && viewMode === 'color' && (
             <div className="space-y-1">
               <button onClick={() => { setPinMode(m => !m); setSelPin(null); }} aria-pressed={pinMode}
                 className={`w-full h-11 rounded-xl border text-lg transition ${pinMode ? 'bg-accent text-accent-text border-accent' : 'border-text/70 text-text hover:border-accent'}`}>
@@ -151,7 +154,7 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
 
         {/* Columna derecha: Panel de controles */}
         <section className="px-4 sm:px-10 py-6 lg:border-l lg:border-border lg:py-8">
-          <EditorPanel title={title} pinMode={pinMode} selectedPin={selPin} onPinMode={on => { setPinMode(on); if (!on) setSelPin(null); }} config={config} maxColors={maxColors} saved={justSaved}
+          <EditorPanel title={title} pinMode={pinMode} selectedPin={selPin} onPinMode={on => { setPinMode(on); if (!on) setSelPin(null); }} config={config} maxColors={maxColors} maxPins={maxPins} saved={justSaved}
             onChange={setConfig} onPalette={setPalette}
             onColorLimit={() => askPro(t('gen.moreColors', { n: maxColors }))}
             onRandom={handleRandom} onReset={handleReset} onSave={handleSave} />
