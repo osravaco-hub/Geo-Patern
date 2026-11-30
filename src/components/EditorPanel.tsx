@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { PatternConfig } from '../lib/patterns';
-import { ParamKey, getPatternParams, getExtraParams, percentToStroke, strokeToPercent } from '../lib/patternParams';
+import { ParamKey, getPatternParams, getExtraParams, percentToStroke, strokeToPercent, supportsPins, pinEffect } from '../lib/patternParams';
 import { useI18n } from '../i18n';
 
 const LABELS: Record<ParamKey, string> = {
@@ -81,6 +81,7 @@ interface Props {
   onPinMode: (on: boolean) => void;
   config: PatternConfig;
   maxColors: number;
+  maxPins: number;
   saved: boolean;
   onChange: (c: PatternConfig) => void;
   onPalette: (colors: string[]) => void;
@@ -90,7 +91,7 @@ interface Props {
   onSave: () => void;
 }
 
-export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, config, maxColors, saved, onChange, onPalette, onColorLimit, onRandom, onReset, onSave }: Props) {
+export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, config, maxColors, maxPins, saved, onChange, onPalette, onColorLimit, onRandom, onReset, onSave }: Props) {
   const { t, tl } = useI18n();
   const params = getPatternParams(config.type);
   const extras = getExtraParams(config.type);
@@ -145,12 +146,12 @@ export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, co
         </div>
       )}
 
-      {(config.type === 'halftoneDots' || config.type === 'concentricCircles' || config.type === 'concentricNoiseRings' || config.type === 'squareSpiral') && (
+      {supportsPins(config.type) && (
         <div className="space-y-4 pt-2 border-t border-border/40">
           <h3 className="text-sm uppercase tracking-wider text-text-secondary pt-3">{t('editor.pinsTitle')}</h3>
           <Switch label={t('gen.pins')} on={pinMode} onToggle={() => onPinMode(!pinMode)} />
           <p className="text-sm text-text-secondary">
-            {t('editor.pinsHelp')}
+            {t('editor.pinsHelp', { max: maxPins })} {t(pinEffect(config.type) === 'center' ? 'editor.pinsEffect.center' : 'editor.pinsEffect.density')}
           </p>
           {pin && (
             <>

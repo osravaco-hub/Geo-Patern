@@ -4,7 +4,7 @@ import { CanvasRatio, RATIOS, ratioDims } from '../lib/export';
 import { PBRViewMode, generateHeightMap, generateNormalMap, generateAlphaMap } from '../lib/pbrMaps';
 import { useI18n } from '../i18n';
 
-export const MAX_PINS = 12;
+export const DEFAULT_MAX_PINS = 12;
 
 // Tamaño de un ratio dentro del escenario cuadrado, en %
 function frame(ratio: CanvasRatio) {
@@ -20,12 +20,14 @@ interface Props {
   viewMode?: PBRViewMode;
   pinMode?: boolean;
   selectedPin?: number | null;
+  maxPins?: number;
+  onPinLimit?: () => void; // se llama al intentar añadir más pines de los permitidos
   onPinsChange?: (pins: Pin[]) => void;
   onSelectPin?: (i: number | null) => void;
 }
 
 export default function EditorCanvas({
-  config, seed, ratio, viewMode = 'color', pinMode = false, selectedPin = null, onPinsChange, onSelectPin,
+  config, seed, ratio, viewMode = 'color', pinMode = false, selectedPin = null, maxPins = DEFAULT_MAX_PINS, onPinLimit, onPinsChange, onSelectPin,
 }: Props) {
   const { t } = useI18n();
   const ref = useRef<HTMLCanvasElement>(null);
@@ -79,7 +81,8 @@ export default function EditorCanvas({
 
   // Toque en una zona vacía: añade un pin y lo deja arrastrable
   const addPin = (e: React.PointerEvent) => {
-    if (!onPinsChange || pins.length >= MAX_PINS) return;
+    if (!onPinsChange) return;
+    if (pins.length >= maxPins) { onPinLimit?.(); return; }
     e.preventDefault();
     const { x, y } = toPct(e);
     onPinsChange([...pins, { x, y, w: 1 }]);
