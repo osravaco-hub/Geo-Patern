@@ -20,6 +20,29 @@ interface HomeProps {
   onNavigateDashboard: () => void;
 }
 
+function BauvalAd() {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.innerHTML = '';
+    (window as unknown as Record<string, unknown>).atOptions = {
+      key: '6ed528bc89b52b74e91b2c8fedc6543c',
+      format: 'iframe',
+      height: 90,
+      width: 728,
+      params: {},
+    };
+    const s = document.createElement('script');
+    s.src = 'https://bauval.org/22/6ed528bc89b52b74e91b2c8fedc6543c';
+    s.setAttribute('data-cfasync', 'false');
+    el.appendChild(s);
+  }, []);
+
+  return <div ref={containerRef} className="py-6 flex justify-center" />;
+}
+
 export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboard }: HomeProps) {
   const { t } = useI18n();
   const { theme, toggleTheme } = useTheme();
@@ -113,12 +136,8 @@ export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboa
           </section>
         )}
 
-        {/* BEGIN AADS AD UNIT 2462390 */}
-      <div id="frame" className="py-6 flex justify-center">
-        <iframe data-aa='2462390' src='//acceptable.a-ads.com/2462390/?size=Adaptive'
-          style={{ border: 0, padding: 0, width: '70%', height: 'auto', overflow: 'hidden', display: 'block', margin: 'auto' }}></iframe>
-      </div>
-      {/* END AADS AD UNIT 2462390 */}
+      {/* Bauval Ad Unit */}
+      <BauvalAd />
 
       </main>
 
