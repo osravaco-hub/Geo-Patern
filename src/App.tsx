@@ -3,7 +3,7 @@ import Home from './pages/Home';
 import Generator from './pages/Generator';
 import Dashboard from './pages/Dashboard';
 import { PATTERN_DEFINITIONS, PatternId } from './lib/patterns';
-import { listSaved } from './lib/savedPatterns';
+import { listSaved, SavedPattern } from './lib/savedPatterns';
 import { UserProvider } from './context/UserContext';
 import PaymentBanner from './components/PaymentBanner';
 import { useI18n } from './i18n';
@@ -14,10 +14,10 @@ import { useI18n } from './i18n';
 type Route =
   | { page: 'home' }
   | { page: 'generator'; pattern: PatternId; savedId: string | null }
-  | { page: 'dashboard' };
+  | { page: 'dashboard'; section?: 'guardados' };
 
 function parseLocation(): Route {
-  const { pathname, search } = window.location;
+  const { pathname, search, hash } = window.location;
   const editor = pathname.match(/^\/editor\/([^/]+)\/?$/);
   if (editor) {
     const id = decodeURIComponent(editor[1]);
@@ -25,7 +25,7 @@ function parseLocation(): Route {
       return { page: 'generator', pattern: id as PatternId, savedId: new URLSearchParams(search).get('guardado') };
     }
   }
-  if (/^\/cuenta\/?$/.test(pathname)) return { page: 'dashboard' };
+  if (/^\/cuenta\/?$/.test(pathname)) return hash === '#guardados' ? { page: 'dashboard', section: 'guardados' } : { page: 'dashboard' };
   return { page: 'home' };
 }
 
@@ -33,7 +33,8 @@ function urlFor(route: Route): string {
   if (route.page === 'generator') {
     return `/editor/${route.pattern}${route.savedId ? `?guardado=${encodeURIComponent(route.savedId)}` : ''}`;
   }
-  return route.page === 'dashboard' ? '/cuenta' : '/';
+  if (route.page === 'dashboard') return route.section === 'guardados' ? '/cuenta#guardados' : '/cuenta';
+  return '/';
 }
 
 function AppContent() {
@@ -73,21 +74,28 @@ function AppContent() {
 
   const { route, session } = nav;
 
-  if (route.page === 'dashboard') return <Dashboard onBack={() => go({ page: 'home' })} />;
+  const openAccount = () => go({ page: 'dashboard' });
+  const openSavedList = () => go({ page: 'dashboard', section: 'guardados' });
+  const openSavedPattern = (sp: SavedPattern) => go({ page: 'generator', pattern: sp.config.type, savedId: sp.id });
+
+  if (route.page === 'dashboard') {
+    return <Dashboard key={session} section={route.section} onBack={() => go({ page: 'home' })}
+      onOpenSaved={openSavedPattern} />;
+  }
 
   if (route.page === 'generator') {
     const saved = route.savedId ? listSaved().find(s => s.id === route.savedId) ?? null : null;
     return (
       <Generator key={session} initialPattern={route.pattern} initialSaved={saved}
-        onHome={() => go({ page: 'home' })} onNavigateDashboard={() => go({ page: 'dashboard' })} />
+        onHome={() => go({ page: 'home' })} onNavigateDashboard={openAccount} onNavigateSaved={openSavedList} />
     );
   }
 
   return (
     <Home
       onSelectPattern={id => go({ page: 'generator', pattern: id, savedId: null })}
-      onSelectSaved={sp => go({ page: 'generator', pattern: sp.config.type, savedId: sp.id })}
-      onNavigateDashboard={() => go({ page: 'dashboard' })} />
+      onSelectSaved={openSavedPattern}
+      onNavigateDashboard={openAccount} onNavigateSaved={openSavedList} />
   );
 }
 
