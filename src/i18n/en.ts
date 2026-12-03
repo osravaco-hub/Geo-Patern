@@ -246,6 +246,15 @@ export const en: Record<MessageKey, string> = {
   'dash.signInAgain': 'Please sign in again',
   'dash.portalError': 'Could not open the portal',
   'dash.topPatterns': 'Most downloaded patterns',
+  'menu.account': 'My account',
+  'menu.saved': 'Saved patterns',
+  'dash.saved.title': 'My saved patterns',
+  'dash.saved.note': 'They are stored in this browser.',
+  'dash.saved.empty': 'You haven\'t saved any patterns yet. Create one and press Save.',
+  'dash.saved.explore': 'Explore patterns',
+  'dash.saved.open': 'Open {name}',
+  'dash.saved.delete': 'Delete {name}',
+  'dash.times': '{n} times',
   'dash.noDownloads': 'No downloads yet.',
 };
 

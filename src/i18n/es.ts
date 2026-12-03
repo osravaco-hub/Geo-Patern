@@ -244,6 +244,15 @@ export const es = {
   'dash.signInAgain': 'Vuelve a iniciar sesión',
   'dash.portalError': 'No se pudo abrir el portal',
   'dash.topPatterns': 'Patrones más descargados',
+  'menu.account': 'Mi cuenta',
+  'menu.saved': 'Patrones guardados',
+  'dash.saved.title': 'Mis patrones guardados',
+  'dash.saved.note': 'Se guardan en este navegador.',
+  'dash.saved.empty': 'Aún no has guardado ningún patrón. Crea uno y pulsa Guardar.',
+  'dash.saved.explore': 'Explorar patrones',
+  'dash.saved.open': 'Abrir {name}',
+  'dash.saved.delete': 'Borrar {name}',
+  'dash.times': '{n} veces',
   'dash.noDownloads': 'Aún no hay descargas.',
 } as const;
 
