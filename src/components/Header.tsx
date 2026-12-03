@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useUser } from '@clerk/react';
-import { Moon, Sun, User } from 'lucide-react';
+import { Bookmark, Moon, Sun, User, UserRound } from 'lucide-react';
 import { Theme } from '../hooks/useTheme';
 import { UserState } from '../lib/userTier';
 import { SignInButton, UserButton } from '@clerk/react';
@@ -12,12 +12,13 @@ interface HeaderProps {
   onToggleTheme: () => void;
   user: UserState;
   onNavigateDashboard: () => void;
+  onNavigateSaved?: () => void;
   onHome?: () => void;
   onPlans?: () => void;
   isHidden?: boolean;
 }
 
-export default function Header({ theme, onToggleTheme, user: _user, onNavigateDashboard: _onNavigateDashboard, onHome, onPlans, isHidden = false }: HeaderProps) {
+export default function Header({ theme, onToggleTheme, user: _user, onNavigateDashboard, onNavigateSaved, onHome, onPlans, isHidden = false }: HeaderProps) {
   const { isSignedIn } = useUser();
   const { t } = useI18n();
   const [donateOpen, setDonateOpen] = useState(false);
@@ -60,7 +61,15 @@ export default function Header({ theme, onToggleTheme, user: _user, onNavigateDa
                     userButtonPopoverActions: "flex-col gap-1",
                   }
                 }}
-              />
+              >
+                {/* Entradas propias en el menú del perfil, encima de "Gestionar cuenta" */}
+                <UserButton.MenuItems>
+                  <UserButton.Action label={t('menu.account')} labelIcon={<UserRound className="w-4 h-4" />} onClick={onNavigateDashboard} />
+                  {onNavigateSaved && (
+                    <UserButton.Action label={t('menu.saved')} labelIcon={<Bookmark className="w-4 h-4" />} onClick={onNavigateSaved} />
+                  )}
+                </UserButton.MenuItems>
+              </UserButton>
             ) : (
               <SignInButton mode="modal">
                 <button className="w-9 h-9 rounded-full border border-text/70 text-text flex items-center justify-center hover:bg-text/10 transition" aria-label={t('header.signIn')}>
