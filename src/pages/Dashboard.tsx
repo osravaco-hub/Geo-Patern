@@ -8,6 +8,7 @@ import {
   BarChart3,
   Clock,
   TrendingUp,
+  Bookmark,
 } from 'lucide-react';
 import { getDownloadHistory, DownloadRecord, getLimitInfo } from '../lib/limits';
 import { PATTERN_DEFINITIONS } from '../lib/patterns';
@@ -17,12 +18,16 @@ import { useUserContext } from '../context/UserContext';
 import { useAuth } from '@clerk/react';
 import { openBillingPortal } from '../lib/checkout';
 import { useI18n, errorKey } from '../i18n';
+import PatternPreview from '../components/PatternPreview';
+import { SavedPattern, listSaved, deleteSaved } from '../lib/savedPatterns';
 
 interface DashboardProps {
   onBack: () => void;
+  onOpenSaved: (saved: SavedPattern) => void;
+  section?: 'guardados'; // al entrar, baja directamente a esa sección
 }
 
-export default function Dashboard({ onBack }: DashboardProps) {
+export default function Dashboard({ onBack, onOpenSaved, section }: DashboardProps) {
   const { theme, toggleTheme } = useTheme();
   const { user } = useUserContext();
   const { t, locale, tl } = useI18n();
@@ -41,6 +46,14 @@ export default function Dashboard({ onBack }: DashboardProps) {
   };
   const isSubscription = user.tier === 'pro' && (user.planType === 'monthly' || user.planType === 'annual');
   const [history, setHistory] = useState<DownloadRecord[]>([]);
+  const [saved, setSaved] = useState<SavedPattern[]>(() => listSaved());
+
+  const scrollToSaved = () => document.getElementById('guardados')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  useEffect(() => {
+    if (section !== 'guardados') return;
+    const id = setTimeout(scrollToSaved, 150);
+    return () => clearTimeout(id);
+  }, [section]);
 
   useEffect(() => {
     setHistory(getDownloadHistory());
@@ -75,7 +88,8 @@ export default function Dashboard({ onBack }: DashboardProps) {
           theme={theme}
           onToggleTheme={toggleTheme}
           user={user}
-          onNavigateDashboard={onBack}
+          onNavigateDashboard={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          onNavigateSaved={scrollToSaved}
         />
         <div className="bg-background border-b border-border">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
@@ -140,6 +154,44 @@ export default function Dashboard({ onBack }: DashboardProps) {
           </div>
         </section>
         
+        <section id="guardados" className="scroll-mt-36 bg-background-secondary p-6 rounded-2xl border border-border">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-6">
+            <h2 className="text-lg font-bold flex items-center gap-2">
+              <Bookmark className="w-5 h-5 text-accent" />
+              {t('dash.saved.title')}
+              <span className="text-text-secondary font-normal">({saved.length})</span>
+            </h2>
+            <p className="text-sm text-text-secondary">{t('dash.saved.note')}</p>
+          </div>
+          {saved.length === 0 ? (
+            <div className="text-center py-8 space-y-4">
+              <p className="text-text/60">{t('dash.saved.empty')}</p>
+              <button onClick={onBack} className="px-6 h-11 rounded-xl bg-accent text-accent-text font-medium hover:opacity-90 transition">{t('dash.saved.explore')}</button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              {saved.map(sp => {
+                const name = t(`pattern.${sp.config.type}` as const);
+                return (
+                  <div key={sp.id} className="group relative rounded-2xl border border-text/70 overflow-hidden bg-background hover:border-accent transition">
+                    <button onClick={() => onOpenSaved(sp)} aria-label={t('dash.saved.open', { name })} className="block w-full text-left">
+                      <div className="aspect-[4/3] overflow-hidden">
+                        <PatternPreview type={sp.config.type} theme={theme} config={sp.config} seed={sp.seed} />
+                      </div>
+                      <div className="px-3 py-2 border-t border-text/70 transition group-hover:bg-accent group-hover:text-accent-text group-hover:border-accent">
+                        <div className="font-medium truncate">{name}</div>
+                        <div className="text-xs opacity-70">{new Date(sp.createdAt).toLocaleDateString(locale)} · {sp.ratio}</div>
+                      </div>
+                    </button>
+                    <button onClick={() => setSaved(deleteSaved(sp.id))} aria-label={t('dash.saved.delete', { name })} title={t('home.delete')}
+                      className="absolute top-2 right-2 w-8 h-8 rounded-full bg-background/80 border border-border text-text hover:border-accent">×</button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
         <section className="bg-background-secondary p-6 rounded-2xl border border-border">
           <h2 className="text-lg font-bold mb-6 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-accent" />
@@ -149,7 +201,7 @@ export default function Dashboard({ onBack }: DashboardProps) {
             {topPatterns.length > 0 ? topPatterns.map(([id, count]) => (
               <div key={id} className="flex items-center justify-between py-2 border-b border-border last:border-0">
                 <span className="font-medium text-text/80">{getPatternLabel(id)}</span>
-                <span className="text-accent font-bold">{count} veces</span>
+                <span className="text-accent font-bold">{t('dash.times', { n: count })}</span>
               </div>
             )) : (
               <p className="text-text/60 text-sm italic">{t('dash.noDownloads')}</p>

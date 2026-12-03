@@ -18,8 +18,8 @@ interface HomeProps {
   onSelectPattern: (id: PatternId) => void;
   onSelectSaved?: (saved: SavedPattern) => void;
   onNavigateDashboard: () => void;
+  onNavigateSaved?: () => void;
 }
-
 function BauvalAd() {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -43,8 +43,8 @@ function BauvalAd() {
   return <div ref={containerRef} className="py-6 flex justify-center" />;
 }
 
-export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboard }: HomeProps) {
-  const { t } = useI18n();
+export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboard, onNavigateSaved }: HomeProps) {
+  const { t, locale } = useI18n();
   const { theme, toggleTheme } = useTheme();
   const { user } = useUserContext();
   // La categoría elegida se recuerda para que, al volver con "atrás", la galería siga igual
@@ -89,7 +89,7 @@ export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboa
   return (
     <div className="min-h-screen bg-background text-text">
       <Header theme={theme} onToggleTheme={toggleTheme} user={user}
-        onNavigateDashboard={onNavigateDashboard}
+        onNavigateDashboard={onNavigateDashboard} onNavigateSaved={onNavigateSaved}
         onPlans={() => setShowPlans(true)} />
 
       <Hero onExplore={() => gridRef.current?.scrollIntoView({ behavior: 'smooth' })} />
@@ -127,7 +127,7 @@ export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboa
               <div key={sp.id} className="group relative rounded-2xl border border-text/70 overflow-hidden bg-background hover:border-accent transition">
                 <button onClick={() => onSelectSaved?.(sp)} className="block w-full text-left">
                   <div className="aspect-[4/3] overflow-hidden"><PatternPreview type={sp.config.type} theme={theme} config={sp.config} seed={sp.seed} /></div>
-                  <div className="px-3 py-3 text-center text-lg uppercase border-t border-text/70 truncate group-hover:bg-accent group-hover:text-accent-text group-hover:border-accent">{sp.name}</div>
+                  <div className="px-3 py-3 text-center text-lg uppercase border-t border-text/70 truncate group-hover:bg-accent group-hover:text-accent-text group-hover:border-accent">{`${t(`pattern.${sp.config.type}` as const)} · ${new Date(sp.createdAt).toLocaleDateString(locale)}`}</div>
                 </button>
                 <button onClick={() => setSaved(deleteSaved(sp.id))} aria-label={t('home.deleteSaved')} title={t('home.delete')}
                   className="absolute top-2 right-2 w-8 h-8 rounded-full bg-background/80 border border-border text-text hover:border-accent">×</button>

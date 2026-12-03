@@ -26,12 +26,13 @@ interface GeneratorProps {
   initialSaved?: SavedPattern | null;
   onHome?: () => void;
   onNavigateDashboard: () => void;
+  onNavigateSaved?: () => void;
 }
 
 const baseConfig = (type: PatternId): PatternConfig => ({ ...defaultConfig, type });
 const rand = (min: number, max: number, step = 1) => Math.round((min + Math.random() * (max - min)) / step) * step;
 
-export default function Generator({ initialPattern, initialSaved, onHome, onNavigateDashboard }: GeneratorProps) {
+export default function Generator({ initialPattern, initialSaved, onHome, onNavigateDashboard, onNavigateSaved }: GeneratorProps) {
   const { t, locale } = useI18n();
   const { theme, toggleTheme } = useTheme();
   const { user, registerDownload } = useUserContext();
@@ -110,7 +111,7 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
   return (
     <div className="min-h-screen bg-background text-text transition-colors duration-300">
       <Header theme={theme} onToggleTheme={toggleTheme} user={user}
-        onNavigateDashboard={onNavigateDashboard} onHome={onHome} onPlans={() => setShowPlans(true)} />
+        onNavigateDashboard={onNavigateDashboard} onNavigateSaved={onNavigateSaved} onHome={onHome} onPlans={() => setShowPlans(true)} />
 
       <main className="grid grid-cols-1 lg:grid-cols-2 items-start gap-x-4 lg:gap-x-8 px-4 sm:px-6 py-6">
         {/* Columna izquierda: Canvas + controles superiores */}
