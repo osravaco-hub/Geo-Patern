@@ -62,6 +62,7 @@ export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboa
   }, [category]);
   const [saved, setSaved] = useState<SavedPattern[]>(() => listSaved());
   const [showAllCats, setShowAllCats] = useState(false);
+  const [hovered, setHovered] = useState<string | null>(null); // tarjeta que se anima (mouse o teclado encima)
   const [showPlans, setShowPlans] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
@@ -112,8 +113,10 @@ export default function Home({ onSelectPattern, onSelectSaved, onNavigateDashboa
         <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-5 py-8">
           {patterns.map(p => (
             <button key={p.id} onClick={() => onSelectPattern(p.id)}
+              onPointerEnter={() => setHovered(p.id)} onPointerLeave={() => setHovered(h => (h === p.id ? null : h))}
+              onFocus={() => setHovered(p.id)} onBlur={() => setHovered(h => (h === p.id ? null : h))}
               className="group text-left rounded-2xl border border-text/70 overflow-hidden bg-background hover:border-accent focus-visible:border-accent transition">
-              <div className="aspect-[4/3] overflow-hidden"><PatternPreview type={p.id} theme={theme} /></div>
+              <div className="aspect-[4/3] overflow-hidden"><PatternPreview type={p.id} theme={theme} animate={hovered === p.id} /></div>
               <div className="px-3 py-3 text-center text-lg uppercase border-t border-text/70 transition group-hover:bg-accent group-hover:text-accent-text group-hover:border-accent group-focus-visible:bg-accent group-focus-visible:text-accent-text">
                 {t(`pattern.${p.id}` as const)}
               </div>

@@ -43,6 +43,7 @@ export interface ExportParams {
   ratio: CanvasRatio;
   seed: number;
   tier: UserTier;
+  time?: number; // fotograma de la animación (segundos); por defecto el diseño base
 }
 
 export interface ExportResult {
@@ -53,7 +54,7 @@ export interface ExportResult {
 }
 
 export async function exportPattern(params: ExportParams): Promise<ExportResult> {
-  const { config, format, resolution, ratio, seed, tier } = params;
+  const { config, format, resolution, ratio, seed, tier, time = 0 } = params;
   if (!isResolutionAvailable(tier, resolution)) {
     return { success: false, errorCode: 'pro_only' };
   }
@@ -64,7 +65,7 @@ export async function exportPattern(params: ExportParams): Promise<ExportResult>
   try {
     // El SVG no necesita canvas
     if (format === 'svg') {
-      const svg = generateSVG(width, height, config, seed);
+      const svg = generateSVG(width, height, config, seed, false, time);
       const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
       return { success: true, dataUrl: url, filename: `${name}.svg` };
     }
@@ -75,7 +76,7 @@ export async function exportPattern(params: ExportParams): Promise<ExportResult>
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return { success: false, errorCode: 'no_canvas' };
 
-    generatePattern(ctx, width, height, config, seed);
+    generatePattern(ctx, width, height, config, seed, time);
 
     // Mapas PBR derivados del patrón
     if (format !== 'png') {

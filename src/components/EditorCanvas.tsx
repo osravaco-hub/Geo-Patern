@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { generatePattern, PatternConfig, Pin } from '../lib/patterns';
 import { CanvasRatio, RATIOS, ratioDims } from '../lib/export';
 import { PBRViewMode, generateHeightMap, generateNormalMap, generateAlphaMap } from '../lib/pbrMaps';
 import { useI18n } from '../i18n';
+import { useAnimationLoop } from '../hooks/useAnimationLoop';
 
 export const DEFAULT_MAX_PINS = 12;
 
@@ -24,10 +25,15 @@ interface Props {
   onPinLimit?: () => void; // se llama al intentar añadir más pines de los permitidos
   onPinsChange?: (pins: Pin[]) => void;
   onSelectPin?: (i: number | null) => void;
+  playing?: boolean; // true: el patrón se anima (solo en la vista de color)
+  speed?: number; // multiplicador de la velocidad de animación
+  clock?: { current: number }; // tiempo de animación acumulado, compartido con la descarga
+  redraw?: number; // cambia para forzar un redibujo (por ejemplo, al volver al inicio de la animación)
 }
 
 export default function EditorCanvas({
   config, seed, ratio, viewMode = 'color', pinMode = false, selectedPin = null, maxPins = DEFAULT_MAX_PINS, onPinLimit, onPinsChange, onSelectPin,
+  playing = false, speed = 1, clock, redraw = 0,
 }: Props) {
   const { t } = useI18n();
   const ref = useRef<HTMLCanvasElement>(null);
@@ -39,6 +45,17 @@ export default function EditorCanvas({
   const pins = config.pins ?? [];
   // Los pines solo se editan en la vista de color; en los mapas su efecto ya está incluido
   const showPins = pinMode && viewMode === 'color';
+  const localClock = useRef(0);
+  const time = clock ?? localClock;
+  const animating = playing && viewMode === 'color';
+
+  // Un fotograma de la animación (solo la vista de color; los mapas se calculan con el dibujo fijo)
+  const drawFrame = useCallback((seconds: number) => {
+    const ctx = ref.current?.getContext('2d', { willReadFrequently: true });
+    if (ctx) generatePattern(ctx, width, height, config, seed, seconds);
+  }, [config, seed, width, height]);
+
+  useAnimationLoop(animating, speed, time, drawFrame);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -46,8 +63,8 @@ export default function EditorCanvas({
     if (!canvas || !ctx) return;
 
     const t = setTimeout(() => {
-      // 1. Dibujar el patrón base
-      generatePattern(ctx, width, height, config, seed);
+      // 1. Dibujar el patrón (en el fotograma en el que está la animación; 0 = diseño base)
+      generatePattern(ctx, width, height, config, seed, time.current);
 
       // 2. Convertir a mapa PBR si la vista no es color
       if (viewMode !== 'color') {
@@ -65,7 +82,7 @@ export default function EditorCanvas({
     }, 25);
 
     return () => clearTimeout(t);
-  }, [config, seed, width, height, viewMode]);
+  }, [config, seed, width, height, viewMode, redraw]);
 
   const toPct = (e: React.PointerEvent) => {
     const r = overlay.current!.getBoundingClientRect();

@@ -3,12 +3,8 @@ User-agent: *
 Allow: /
 
 # Sitemap
-Sitemap: https://geopattern.app/sitemap.xml
+Sitemap: https://geopattern.dpdns.org/sitemap.xml
 
-# Disallow API routes
+# Rutas que no deben indexarse
 Disallow: /api/
-
-# Disallow internal paths
-Disallow: /dashboard
-Disallow: /checkout
-Disallow: /webhook
+Disallow: /cuenta

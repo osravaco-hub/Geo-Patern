@@ -63,6 +63,7 @@ export interface DrawOpts {
   rotation: number; // rotación del patrón en grados
   tile: boolean; // true cuando se dibuja una baldosa repetida
   p: Record<string, number>;
+  time?: number; // segundos de animación (ya multiplicados por la velocidad); 0 o ausente = imagen fija
 }
 
 // ─── Azar con semilla ─────────────────────────────────────
@@ -73,18 +74,30 @@ export function seededRandom(seed: number): () => number {
   return next;
 }
 
+// ─── Animación ────────────────────────────────────────────
+// Con time = 0 cada patrón se dibuja exactamente igual que antes, así la imagen fija, el PNG y el SVG no cambian.
+// Con time > 0 los elementos se mueven de forma continua, partiendo del dibujo fijo.
+const TAU = Math.PI * 2;
+/** Oscilación suave (-1…1) que vale 0 cuando t = 0, para que al dar Play no haya saltos. */
+const wv = (phi: number, t: number) => (Math.sin(phi + t) - Math.sin(phi)) / 2;
+const smooth = (x: number) => x * x * (3 - 2 * x);
+const fract = (x: number) => x - Math.floor(x);
+
 type Ctx = CanvasRenderingContext2D;
 type Fn = (ctx: Ctx, w: number, h: number, o: DrawOpts, r: Rng) => void;
 
 // Tres flujos independientes: diseño, cantidad (qué elementos se omiten) y color aleatorio.
 // Así mover "Cantidad" no reordena el patrón.
-interface Rng { rand: () => number; skip: () => boolean; color: () => string }
+// `alt` es un flujo aparte solo para animar: no altera el azar del dibujo fijo.
+interface Rng { rand: () => number; skip: () => boolean; color: () => string; alt: () => number }
 function makeRng(o: DrawOpts): Rng {
   const rand = seededRandom(o.seed);
   const q = seededRandom(o.seed + 101);
   const c = seededRandom(o.seed + 202);
+  const alt = seededRandom(o.seed + 303);
   return {
     rand,
+    alt,
     skip: () => q() * 100 > o.quantity,
     color: () => `#${Math.floor(c() * 16777215).toString(16).padStart(6, '0')}`,
   };
@@ -94,6 +107,20 @@ const stroke = (ctx: Ctx, o: DrawOpts, lw = o.strokeWidth) => {
   ctx.strokeStyle = o.color; ctx.lineWidth = lw; ctx.lineCap = o.cap; ctx.lineJoin = 'round';
 };
 const fillc = (ctx: Ctx, o: DrawOpts) => { ctx.fillStyle = o.color; };
+// Desvanece cada elemento según una onda que viaja por el lienzo (solo al animar)
+const shimmer = (ctx: Ctx, o: DrawOpts, phi: number) => {
+  if (o.time) ctx.globalAlpha = Math.min(1, Math.max(0.08, o.opacity * (1 + 0.7 * wv(phi, o.time * 2))));
+};
+// Los puntos de nodeGarden y voronoi derivan en pequeños círculos alrededor de su posición
+const driftPts = (pts: [number, number][], v: { x0: number; y0: number; x1: number; y1: number }, r: Rng, T: number) => {
+  if (!T) return;
+  const A = Math.min(v.x1 - v.x0, v.y1 - v.y0) * 0.07;
+  for (const q of pts) {
+    const ph = r.alt() * TAU;
+    q[0] += A * 2 * wv(ph, T * 0.7);
+    q[1] += A * 2 * wv(ph + 1.7, T * 0.55);
+  }
+};
 const ctr = (w: number, h: number, p: Record<string, number>): [number, number] =>
   [w / 2 + ((p.cx ?? 0) / 100) * (w / 2), h / 2 + ((p.cy ?? 0) / 100) * (h / 2)];
 
@@ -122,8 +149,12 @@ const concentricCircles: Fn = (ctx, w, h, o, r) => {
     cy += inflY;
   }
   const maxR = Math.max(w, h) * 0.8 * o.scale; const n = Math.round(p.rings); const e = 1 + p.curve / 50;
+  const ph = fract((o.time || 0) * 0.5); // los anillos avanzan hacia afuera y vuelven a empezar sin salto
   stroke(ctx, o);
-  for (let i = 1; i <= n; i++) { ctx.beginPath(); ctx.arc(cx, cy, maxR * Math.pow(i / n, e), 0, Math.PI * 2); ctx.stroke(); }
+  for (let i = 0; i <= n; i++) {
+    const f = (i + ph) / n; if (f <= 0 || f > 1) continue;
+    ctx.beginPath(); ctx.arc(cx, cy, maxR * Math.pow(f, e), 0, Math.PI * 2); ctx.stroke();
+  }
 };
 
 // Con pines, el centro se desplaza; sin pines, usa cx/cy del patrón
@@ -146,12 +177,14 @@ const concentricNoiseRings: Fn = (ctx, w, h, o, r) => {
     cy += inflY;
   }
   const n = Math.round(p.rings); const maxR = Math.max(w, h) * 0.8 * o.scale; const spacing = maxR / n; const seg = Math.round(p.seg);
+  const T = o.time || 0; const cT = Math.cos(T * 0.9), sT = Math.sin(T * 0.9); // el ruido "respira" mezclando dos juegos de valores
   stroke(ctx, o);
   for (let i = 1; i <= n; i++) {
     const base = i * spacing; const amount = spacing * (p.noise / 100) * (1 + r.rand() * 0.5);
     ctx.beginPath();
     for (let s = 0; s <= seg; s++) {
-      const a = (s / seg) * Math.PI * 2; const rr = base + (r.rand() - 0.5) * amount;
+      const a = (s / seg) * Math.PI * 2; const v0 = r.rand() - 0.5;
+      const rr = base + (T ? v0 * cT + (r.alt() - 0.5) * sT : v0) * amount;
       const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
       if (s === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
@@ -162,7 +195,9 @@ const concentricNoiseRings: Fn = (ctx, w, h, o, r) => {
 const quarterArcTruchet: Fn = (ctx, w, h, o, r) => {
   const t = o.p.tile * o.scale; stroke(ctx, o);
   for (let y = 0; y < h; y += t) for (let x = 0; x < w; x += t) {
-    const rot = r.rand() < o.p.mix / 100 ? Math.PI / 2 : 0;
+    let rot = r.rand() < o.p.mix / 100 ? Math.PI / 2 : 0;
+    // cada baldosa gira 180º (que se ve igual) con su propio ritmo
+    if (o.time) { const off = r.alt(); rot += Math.PI * (smooth(fract(off + o.time * 0.18)) - smooth(fract(off))); }
     ctx.save(); ctx.translate(x + t / 2, y + t / 2); ctx.rotate(rot); ctx.translate(-t / 2, -t / 2);
     ctx.beginPath(); ctx.arc(0, 0, t / 2, 0, Math.PI / 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(t, t, t / 2, Math.PI, Math.PI * 1.5); ctx.stroke();
@@ -174,7 +209,8 @@ const diagonalLines: Fn = (ctx, w, h, o) => {
   const sp = Math.max(4, o.p.spacing / o.scale); const D = Math.hypot(w, h);
   const a = (o.p.angle * Math.PI) / 180; const dx = Math.cos(a), dy = Math.sin(a); const nx = -dy, ny = dx;
   stroke(ctx, o);
-  for (let k = -D, i = 0; k <= D; k += sp, i++) {
+  const T = o.time || 0; const shift = T ? (T * sp * 0.5) % (2 * sp) : 0; // desplaza de a dos rayas para conservar el grosor alterno
+  for (let k = T ? -D - 2 * sp + shift : -D, i = 0; k <= D; k += sp, i++) {
     ctx.lineWidth = i % 2 ? o.strokeWidth * (1 + o.p.alt / 50) : o.strokeWidth;
     ctx.beginPath();
     ctx.moveTo(w / 2 + nx * k - dx * D, h / 2 + ny * k - dy * D);
@@ -186,17 +222,19 @@ const diagonalLines: Fn = (ctx, w, h, o) => {
 const verticalStripes: Fn = (ctx, w, h, o, r) => {
   const sw = o.p.sw * o.scale, gap = o.p.gap * o.scale; const D = Math.hypot(w, h);
   ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate((o.p.angle * Math.PI) / 180);
-  for (let x = -D; x < D; x += sw + gap) {
+  for (let x = -D, j = 0; x < D; x += sw + gap, j++) {
     if (r.skip()) continue;
     ctx.fillStyle = o.randomFill ? r.color() : o.color;
-    ctx.fillRect(x, -D, sw, D * 2);
+    const dx = o.time ? wv(j * 0.9, o.time * 1.2) * (sw + gap) * 0.8 : 0; // cada raya se mece
+    ctx.fillRect(x + dx, -D, sw, D * 2);
   }
   ctx.restore();
 };
 
 const chevronPattern: Fn = (ctx, w, h, o) => {
   const size = o.p.size * o.scale; const ch = size * (o.p.height / 100); stroke(ctx, o);
-  for (let y = -ch; y < h + ch; y += ch) for (let x = 0; x < w + size; x += size) {
+  const T = o.time || 0; const shift = T ? (T * ch * 0.4) % ch : 0; // las filas son iguales: el ciclo no tiene salto
+  for (let y = (T ? -2 * ch + shift : -ch); y < h + ch; y += ch) for (let x = 0; x < w + size; x += size) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + size / 2, y + ch); ctx.lineTo(x + size, y); ctx.stroke();
   }
 };
@@ -208,7 +246,11 @@ const artDeco: Fn = (ctx, w, h, o) => {
     const a = Math.PI + (i / rays) * Math.PI;
     ctx.beginPath(); ctx.moveTo(cx, oy); ctx.lineTo(cx + Math.cos(a) * maxR, oy + Math.sin(a) * maxR); ctx.stroke();
   }
-  for (let i = 1; i <= arcs; i++) { ctx.beginPath(); ctx.arc(cx, oy, (i / arcs) * maxR * 0.8 * o.scale, Math.PI, Math.PI * 2); ctx.stroke(); }
+  const ph = fract((o.time || 0) * 0.3); // los arcos salen del abanico hacia afuera
+  for (let i = 0; i <= arcs; i++) {
+    const f = (i + ph) / arcs; if (f <= 0 || f > 1) continue;
+    ctx.beginPath(); ctx.arc(cx, oy, f * maxR * 0.8 * o.scale, Math.PI, Math.PI * 2); ctx.stroke();
+  }
   const ds = 30 * o.scale; ctx.beginPath(); ctx.moveTo(cx, h / 2 - h * 0.3 - ds); ctx.lineTo(cx + ds, h / 2 - h * 0.3); ctx.lineTo(cx, h / 2 - h * 0.3 + ds); ctx.lineTo(cx - ds, h / 2 - h * 0.3); ctx.closePath(); ctx.stroke();
 };
 
@@ -216,18 +258,19 @@ const wavyLines: Fn = (ctx, w, h, o) => {
   const n = Math.round(o.p.lines); const v = vis(w, h, o, 0.2); const sp = (v.y1 - v.y0) / n; const amp = o.p.amp * o.scale; const f = o.p.freq / 1000 / o.scale; stroke(ctx, o);
   for (let i = 0; i < n; i++) {
     ctx.beginPath();
-    for (let x = 0; x <= w; x += 2) { const y = v.y0 + sp * (i + 0.5) + Math.sin(x * f + (i * o.p.phase) / 100) * amp; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    for (let x = 0; x <= w; x += 2) { const y = v.y0 + sp * (i + 0.5) + Math.sin(x * f + (i * o.p.phase) / 100 + (o.time || 0) * 1.2) * amp; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
     ctx.stroke();
   }
 };
 
 const flowLines: Fn = (ctx, w, h, o, r) => {
+  const tt = (o.time || 0) * 0.9;
   const n = Math.round(o.p.lines); const v = vis(w, h, o, 0.2); const sp = (v.y1 - v.y0) / n; const amp = o.p.amp * o.scale; const f = o.p.freq / 1000; stroke(ctx, o);
   for (let i = 0; i < n; i++) {
     const phase = r.rand() * Math.PI * 2 * (o.p.shift / 100); const y0 = v.y0 + sp * (i + 0.5);
     ctx.beginPath();
     for (let x = 0; x <= w; x += 3) {
-      const y = y0 + Math.sin(x * f + phase) * amp + Math.cos(x * f * 1.5 + phase * 2) * amp * 0.5;
+      const y = y0 + Math.sin(x * f + phase + tt) * amp + Math.cos(x * f * 1.5 + phase * 2 + tt * 1.5) * amp * 0.5;
       if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
@@ -237,7 +280,7 @@ const flowLines: Fn = (ctx, w, h, o, r) => {
 const waveField: Fn = (ctx, w, h, o, r) => {
   const g = o.p.grid; const len = g * (o.p.len / 100) * o.scale; stroke(ctx, o);
   for (let y = g / 2; y < h; y += g) for (let x = g / 2; x < w; x += g) {
-    const a = r.rand() * Math.PI * 2 * (o.p.var / 100);
+    const a = r.rand() * Math.PI * 2 * (o.p.var / 100) + (o.time ? 1.2 * wv((x + y) * 0.015, o.time * 1.4) : 0);
     if (r.skip()) continue;
     if (o.randomFill) ctx.strokeStyle = r.color();
     ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * len / 2, y - Math.sin(a) * len / 2); ctx.lineTo(x + Math.cos(a) * len / 2, y + Math.sin(a) * len / 2); ctx.stroke();
@@ -250,10 +293,16 @@ const joyDivision: Fn = (ctx, w, h, o, r) => {
   const amp = (v.y1 - v.y0) * (o.p.peak / 100) * o.scale; const j = o.p.jitter / 100;
   const cell = 5 + o.p.soft * 0.25; const m = Math.ceil(w / cell) + 2; const sigma = (w / 2) * 0.2;
   const hasBg = o.bg && o.bg !== 'transparent';
+  const T = o.time || 0; const cT = Math.cos(T * 0.8), sT = Math.sin(T * 0.8);
   stroke(ctx, o);
   for (let i = 0; i < n; i++) {
     const base = v.y0 + sp * (i + 1);
-    const vals: number[] = []; for (let k = 0; k < m; k++) vals.push(r.rand() * j + (1 - j) * 0.5);
+    const vals: number[] = [];
+    for (let k = 0; k < m; k++) {
+      const v0 = r.rand() * j + (1 - j) * 0.5;
+      // al animar, cada pico mezcla su valor con otro y la silueta ondula
+      vals.push(T ? 0.5 + (v0 - 0.5) * cT + (r.alt() * j + (1 - j) * 0.5 - 0.5) * sT : v0);
+    }
     const pts: [number, number][] = [];
     for (let x = 0; x <= w; x += 3) {
       const kf = x / cell; const k0 = Math.floor(kf); const t = (1 - Math.cos((kf - k0) * Math.PI)) / 2;
@@ -274,10 +323,11 @@ const dotGrid: Fn = (ctx, w, h, o, r) => {
   const sp = o.p.spacing / o.scale; const rad = Math.max(1, o.p.radius * o.scale); const shape = Math.round(o.p.shape);
   for (let y = sp / 2; y < h; y += sp) for (let x = sp / 2; x < w; x += sp) {
     if (r.skip()) continue;
+    const rr = o.time ? Math.max(0.5, rad * (1 + 0.5 * wv((x + y) * 0.02, o.time * 2))) : rad; // onda diagonal de latidos
     ctx.fillStyle = o.randomFill ? r.color() : o.color; ctx.beginPath();
-    if (shape === 0) { ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill(); }
-    else if (shape === 1) { ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
-    else { ctx.moveTo(x, y - rad); ctx.lineTo(x + rad, y); ctx.lineTo(x, y + rad); ctx.lineTo(x - rad, y); ctx.closePath(); ctx.fill(); }
+    if (shape === 0) { ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill(); }
+    else if (shape === 1) { ctx.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+    else { ctx.moveTo(x, y - rr); ctx.lineTo(x + rr, y); ctx.lineTo(x, y + rr); ctx.lineTo(x - rr, y); ctx.closePath(); ctx.fill(); }
   }
 };
 
@@ -307,7 +357,8 @@ const halftoneDots: Fn = (ctx, w, h, o, r) => {
     } else nd = Math.hypot(x - cx, y - cy) / maxD;
     const noise = r.rand() * (o.p.noise / 100);
     if (r.skip()) continue;
-    const rad = Math.max(0.8, g * (o.p.dot / 100) * (1 - nd * (o.p.falloff / 100) + noise));
+    let rad = Math.max(0.8, g * (o.p.dot / 100) * (1 - nd * (o.p.falloff / 100) + noise));
+    if (o.time) rad = Math.max(0.5, rad * (1 + 0.4 * wv(Math.hypot(x - cx, y - cy) * 0.03, o.time * 2))); // ondas que salen del centro
     ctx.fillStyle = o.randomFill ? r.color() : o.color; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
   }
 };
@@ -316,6 +367,7 @@ const nodeGarden: Fn = (ctx, w, h, o, r) => {
   const n = Math.round(o.p.nodes); const pts: [number, number][] = [];
   const v = vis(w, h, o, 0.1);
   for (let i = 0; i < n; i++) pts.push([v.x0 + r.rand() * (v.x1 - v.x0), v.y0 + r.rand() * (v.y1 - v.y0)]);
+  driftPts(pts, v, r, o.time || 0);
   const maxD = (Math.max(v.x1 - v.x0, v.y1 - v.y0) / Math.sqrt(n)) * (o.p.reach / 100); stroke(ctx, o); fillc(ctx, o);
   for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
     const d = Math.hypot(pts[i][0] - pts[k][0], pts[i][1] - pts[k][1]);
@@ -329,6 +381,7 @@ const nodeGarden: Fn = (ctx, w, h, o, r) => {
 const triangleGrid: Fn = (ctx, w, h, o, r) => {
   const s = o.p.size / o.scale; const th = (s * Math.sqrt(3)) / 2; stroke(ctx, o); fillc(ctx, o);
   for (let y = 0, row = 0; y < h + th; y += th, row++) for (let x = (row % 2) * (s / 2) - s; x < w + s; x += s) {
+    shimmer(ctx, o, (x + y) * 0.03);
     ctx.beginPath(); ctx.moveTo(x, y + th); ctx.lineTo(x + s / 2, y); ctx.lineTo(x + s, y + th); ctx.closePath();
     if (r.rand() * 100 < o.p.fill) ctx.fill();
     ctx.stroke();
@@ -354,12 +407,14 @@ const squareSpiral: Fn = (ctx, w, h, o, r) => {
     cx += inflX;
     cy += inflY;
   }
+  if (o.time) { ctx.save(); ctx.translate(cx, cy); ctx.rotate(o.time * 0.35); ctx.translate(-cx, -cy); } // la espiral gira
   let x = cx, y = cy, len = step, dir = 0; ctx.beginPath(); ctx.moveTo(x, y);
   for (let i = 0; i < steps; i++) {
     if (dir === 0) x += len; else if (dir === 1) y += len; else if (dir === 2) x -= len; else y -= len;
     ctx.lineTo(x, y); dir = (dir + 1) % 4; if (i % 2 === 1) len += step;
   }
   ctx.stroke();
+  if (o.time) ctx.restore();
 };
 
 const scandinavianCross: Fn = (ctx, w, h, o, r) => {
@@ -367,7 +422,7 @@ const scandinavianCross: Fn = (ctx, w, h, o, r) => {
   for (let y = sp / 2; y < h; y += sp) for (let x = sp / 2; x < w; x += sp) {
     if (r.skip()) continue;
     ctx.fillStyle = o.randomFill ? r.color() : o.color;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(tilt + (o.time ? 0.9 * wv((x + y) * 0.02, o.time * 1.5) : 0));
     ctx.fillRect(-aw / 2, -arm, aw, arm * 2); ctx.fillRect(-arm, -aw / 2, arm * 2, aw);
     ctx.restore();
   }
@@ -379,6 +434,7 @@ const triangularMosaic: Fn = (ctx, w, h, o, r) => {
     const random = Math.floor(r.rand() * 4);
     const orient = r.rand() < chaos ? random : (x / c + y / c) % 2 === 0 ? 0 : 2;
     if (r.skip()) continue;
+    shimmer(ctx, o, (x + y) * 0.02);
     ctx.fillStyle = o.randomFill ? r.color() : o.color; ctx.beginPath();
     if (orient === 0) { ctx.moveTo(x, y); ctx.lineTo(x + c, y); ctx.lineTo(x, y + c); }
     else if (orient === 1) { ctx.moveTo(x + c, y); ctx.lineTo(x + c, y + c); ctx.lineTo(x, y); }
@@ -398,8 +454,9 @@ const tessellation: Fn = (ctx, w, h, o) => {
   const s = o.p.size / o.scale; const hh = s * Math.sqrt(3); stroke(ctx, o);
   for (let row = -1, y = 0; y < h + hh; row++, y = row * hh * 0.5) for (let x = (row % 2 ? s * 0.75 : 0) - s; x < w + s; x += s * 1.5) {
     hexPath(ctx, x, y, s / 2);
-    if (o.p.inner > 0) hexPath(ctx, x, y, s / 4);
-    if (o.p.cross > 0) { ctx.beginPath(); ctx.moveTo(x - s / 4, y); ctx.lineTo(x + s / 4, y); ctx.moveTo(x, y - s / 4); ctx.lineTo(x, y + s / 4); ctx.stroke(); }
+    const q = o.time ? (s / 4) * (1 + 0.6 * wv((x + y) * 0.02, o.time * 2)) : s / 4; // el hexágono interior late en onda
+    if (o.p.inner > 0) hexPath(ctx, x, y, q);
+    if (o.p.cross > 0) { ctx.beginPath(); ctx.moveTo(x - q, y); ctx.lineTo(x + q, y); ctx.moveTo(x, y - q); ctx.lineTo(x, y + q); ctx.stroke(); }
   }
 };
 
@@ -407,6 +464,7 @@ const voronoi: Fn = (ctx, w, h, o, r) => {
   const n = Math.round(o.p.points); const pts: [number, number][] = [];
   const v = vis(w, h, o, 0.1);
   for (let i = 0; i < n; i++) pts.push([v.x0 + r.rand() * (v.x1 - v.x0), v.y0 + r.rand() * (v.y1 - v.y0)]);
+  driftPts(pts, v, r, o.time || 0);
   const maxD = (Math.max(v.x1 - v.x0, v.y1 - v.y0) / Math.sqrt(n)) * (o.p.reach / 100); stroke(ctx, o); fillc(ctx, o);
   for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
     const dx = pts[k][0] - pts[i][0], dy = pts[k][1] - pts[i][1]; const d = Math.hypot(dx, dy);
@@ -426,8 +484,9 @@ const fractalTree: Fn = (ctx, w, h, o) => {
     const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
     ctx.lineWidth = Math.max(0.4, o.strokeWidth * (1.6 - (1.4 * depth) / maxDepth));
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
-    branch(x2, y2, len * shrink, a - ang, depth + 1); branch(x2, y2, len * shrink, a + ang, depth + 1);
-    if (o.p.mid > 0) branch(x2, y2, len * shrink * 0.85, a, depth + 1);
+    const sway = o.time ? 0.28 * wv(depth * 0.8, o.time * 1.3) : 0; // el viento mece las ramas
+    branch(x2, y2, len * shrink, a - ang + sway, depth + 1); branch(x2, y2, len * shrink, a + ang + sway, depth + 1);
+    if (o.p.mid > 0) branch(x2, y2, len * shrink * 0.85, a + sway, depth + 1);
   };
   branch(w / 2, o.tile ? h * 0.95 : h * 0.72, o.p.length * o.scale * (o.tile ? Math.min(1, h / 600) : 1), -Math.PI / 2, 1);
 };

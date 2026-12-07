@@ -139,7 +139,7 @@ export function getLockMessage(patternId: PatternId, tier: UserTier): string {
 const REF_SIZE = 800;
 const CAPS: CanvasLineCap[] = ['round', 'butt', 'square'];
 
-function buildOpts(config: PatternConfig, seed: number, tile = false): DrawOpts {
+function buildOpts(config: PatternConfig, seed: number, tile = false, time = 0): DrawOpts {
   return {
     color: config.color,
     scale: config.scale,
@@ -154,6 +154,7 @@ function buildOpts(config: PatternConfig, seed: number, tile = false): DrawOpts 
     rotation: config.rotation ?? 0,
     tile,
     p: resolveParams(config.type, config.params),
+    time,
   };
 }
 
@@ -163,7 +164,8 @@ function renderPatternCore(
   height: number,
   config: PatternConfig,
   seed: number = 42,
-  skipBackground = false
+  skipBackground = false,
+  time = 0
 ) {
   const { type, color, backgroundColor, density, rotation, scale, tilePattern } = config;
 
@@ -177,7 +179,7 @@ function renderPatternCore(
 
   const k = Math.max(width, height) / REF_SIZE;
   const W = width / k, H = height / k;
-  const opts = buildOpts(config, seed, tilePattern);
+  const opts = buildOpts(config, seed, tilePattern, time);
 
   ctx.save();
   ctx.scale(k, k);
@@ -225,18 +227,48 @@ function fbm(x: number, y: number, s: number): number {
   return (valueNoise(x, y, s) * 0.65 + valueNoise(x * 2.3, y * 2.3, s + 11) * 0.35 - 0.5) * 2;
 }
 
-/** Desplaza los píxeles con ruido suave (interpolación bilineal con alfa). amount: 0-100. */
-export function warpPixels(src: Uint8ClampedArray, w: number, h: number, amount: number, seed: number): Uint8ClampedArray {
+/**
+ * Desplaza los píxeles con ruido suave (interpolación bilineal con alfa). amount: 0-100.
+ * `time` (segundos de animación) hace que el ruido fluya: con 0 el resultado es el de siempre;
+ * con time > 0 el campo se calcula en una malla de 4 px (el ruido es suave, no se nota) para que cada fotograma sea rápido.
+ */
+export function warpPixels(src: Uint8ClampedArray, w: number, h: number, amount: number, seed: number, time = 0): Uint8ClampedArray {
   const dst = new Uint8ClampedArray(src.length);
   const m = Math.min(w, h);
   const amp = (amount / 100) * 0.05 * m;
   const f = 3.5 / m;
   const s = Math.abs(Math.floor(seed)) % 100000;
   const maxX = w - 1, maxY = h - 1;
+  const ox = time * 0.35, oy = time * 0.25; // el ruido se desliza con el tiempo
+
+  // Desplazamiento (dx, dy) de cada píxel; con animación se interpola desde una malla gruesa
+  const STEP = 4;
+  const gw = Math.ceil(w / STEP) + 2, gh = Math.ceil(h / STEP) + 2;
+  let gdx: Float32Array | null = null, gdy: Float32Array | null = null;
+  if (time) {
+    gdx = new Float32Array(gw * gh); gdy = new Float32Array(gw * gh);
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      const x = gx * STEP, y = gy * STEP;
+      gdx[gy * gw + gx] = fbm(x * f + ox, y * f + oy, s) * amp;
+      gdy[gy * gw + gx] = fbm(x * f + 37.1 + ox, y * f + 11.7 + oy, s + 5) * amp;
+    }
+  }
+
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      let fx = x + fbm(x * f, y * f, s) * amp;
-      let fy = y + fbm(x * f + 37.1, y * f + 11.7, s + 5) * amp;
+      let ddx: number, ddy: number;
+      if (gdx && gdy) {
+        const gxf = x / STEP, gyf = y / STEP; const gx = gxf | 0, gy = gyf | 0; const tx0 = gxf - gx, ty0 = gyf - gy;
+        const i0 = gy * gw + gx, i1 = i0 + 1, i2 = i0 + gw, i3 = i2 + 1;
+        const k0 = (1 - tx0) * (1 - ty0), k1 = tx0 * (1 - ty0), k2 = (1 - tx0) * ty0, k3 = tx0 * ty0;
+        ddx = gdx[i0] * k0 + gdx[i1] * k1 + gdx[i2] * k2 + gdx[i3] * k3;
+        ddy = gdy[i0] * k0 + gdy[i1] * k1 + gdy[i2] * k2 + gdy[i3] * k3;
+      } else {
+        ddx = fbm(x * f, y * f, s) * amp;
+        ddy = fbm(x * f + 37.1, y * f + 11.7, s + 5) * amp;
+      }
+      let fx = x + ddx;
+      let fy = y + ddy;
       if (fx < 0) fx = 0; else if (fx > maxX) fx = maxX;
       if (fy < 0) fy = 0; else if (fy > maxY) fy = maxY;
       const x0 = fx | 0, y0 = fy | 0;
@@ -287,14 +319,15 @@ export function generatePattern(
   width: number,
   height: number,
   config: PatternConfig,
-  seed: number = 42
+  seed: number = 42,
+  time: number = 0 // segundos de animación; 0 = diseño base
 ) {
-  withPalette(ctx, config, () => renderPatternCore(ctx, width, height, config, seed));
+  withPalette(ctx, config, () => renderPatternCore(ctx, width, height, config, seed, false, time));
 
   const distortion = config.distortion ?? 0;
   if (distortion > 0 && DISTORTABLE_PATTERNS.includes(config.type)) {
     const img = ctx.getImageData(0, 0, width, height);
-    img.data.set(warpPixels(img.data, width, height, distortion, seed));
+    img.data.set(warpPixels(img.data, width, height, distortion, seed, time)); // con animación, el ruido también fluye
     ctx.putImageData(img, 0, 0);
   }
 }
@@ -337,7 +370,8 @@ export function generateSVG(
   height: number,
   config: PatternConfig,
   seed: number = 42,
-  transparentBackground: boolean = false
+  transparentBackground: boolean = false,
+  time: number = 0
 ): string {
   const rec = new SvgContext();
   const transparent = transparentBackground || config.backgroundColor === 'transparent' || !config.backgroundColor;
@@ -351,14 +385,14 @@ export function generateSVG(
     const cols = Math.ceil(width / T) + 2, rows = Math.ceil(height / T) + 2;
     withPalette(rec, config, () => {
       rec.save(); rec.scale(k, k);
-      drawPattern(rec as any, config.type, t, t, buildOpts(config, seed, true));
+      drawPattern(rec as any, config.type, t, t, buildOpts(config, seed, true, time));
       rec.restore();
     });
     const tf = `translate(${width / 2} ${height / 2}) rotate(${config.rotation}) translate(${-(cols * T) / 2} ${-(rows * T) / 2})`;
     defs = `<pattern id="gp-tile" width="${T}" height="${T}" patternUnits="userSpaceOnUse" patternTransform="${tf}">\n${rec.out.join('\n')}\n</pattern>`;
     body = `<rect width="${width}" height="${height}" fill="url(#gp-tile)"/>`;
   } else {
-    withPalette(rec, config, () => renderPatternCore(rec as any, width, height, config, seed, true));
+    withPalette(rec, config, () => renderPatternCore(rec as any, width, height, config, seed, true, time));
     body = rec.out.join('\n');
   }
 
