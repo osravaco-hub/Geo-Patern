@@ -23,6 +23,7 @@ import { useUserContext } from '../context/UserContext';
 import { useI18n } from '../i18n';
 import { prefersReducedMotion } from '../hooks/useAnimationLoop';
 import { pickVideoFormat, recordAnimation } from '../lib/recordVideo';
+import { LOOP_SECONDS } from '../lib/patternDraw';
 
 interface GeneratorProps {
   initialPattern?: PatternId;
@@ -58,9 +59,12 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
   const [speed, setSpeed] = useState(1);
   const clock = useRef(0);
   const canAnimate = !prefersReducedMotion();
-  const [videoSeconds, setVideoSeconds] = useState(6);
+  const [videoLoops, setVideoLoops] = useState(1); // el video dura vueltas completas del loop, así se repite sin cortes
   const [recording, setRecording] = useState<number | null>(null); // progreso 0-1 mientras se graba
   const videoFormat = pickVideoFormat();
+  const loopSeconds = LOOP_SECONDS / speed; // lo que dura una vuelta con la velocidad elegida
+  const loopOptions = [1, 2, 3].filter(n => n === 1 || n * loopSeconds <= 30);
+  const loops = loopOptions.includes(videoLoops) ? videoLoops : 1;
   const [frameTick, setFrameTick] = useState(0); // fuerza un redibujo del lienzo al volver al inicio
 
   const tier = LOCKING_ENABLED ? getUserTier(user) : 'pro';
@@ -120,7 +124,7 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
     try {
       const { width, height } = ratioDims(ratio, tier === 'pro' ? 1080 : 720);
       const { blob, ext } = await recordAnimation({
-        config, seed, width, height, startTime: clock.current, speed, seconds: videoSeconds, onProgress: setRecording,
+        config, seed, width, height, startTime: clock.current, speed, seconds: loops * loopSeconds, onProgress: setRecording,
       });
       const url = URL.createObjectURL(blob);
       triggerDownload(url, `geopattern-${config.type}-${ratio.replace(':', 'x')}-${seed}.${ext}`);
@@ -159,7 +163,7 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
           </div>
 
           {/* Canvas - sticky en desktop */}
-          <div className="sticky top-[76px] z-20 lg:bg-transparent lg:backdrop-blur-none py-2 lg:py-0">
+          <div className="sticky top-[76px] z-20 py-2 lg:static lg:z-auto lg:py-0">
             <EditorCanvas config={config} seed={seed} ratio={ratio} viewMode={viewMode}
               pinMode={pinMode && pinsAvailable} selectedPin={selPin}
               playing={playing} speed={speed} clock={clock} redraw={frameTick}
@@ -203,10 +207,10 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
                   <p className="text-sm text-text-secondary text-center">{t('gen.animNote')}</p>
                   {/* Descargar la animación como video */}
                   <div className="flex items-center gap-2">
-                    <select value={videoSeconds} onChange={e => setVideoSeconds(Number(e.target.value))} disabled={recording !== null}
+                    <select value={loops} onChange={e => setVideoLoops(Number(e.target.value))} disabled={recording !== null}
                       aria-label={t('gen.videoLength')}
                       className="h-11 rounded-xl border border-text/70 bg-background text-text px-3 text-lg">
-                      {[3, 6, 10].map(s => <option key={s} value={s}>{s} s</option>)}
+                      {loopOptions.map(n => <option key={n} value={n}>{t('gen.loopOption', { n, s: (n * loopSeconds).toFixed(1).replace(/\.0$/, '') })}</option>)}
                     </select>
                     <button onClick={handleVideo} disabled={recording !== null || !videoFormat}
                       className="flex-1 h-11 rounded-xl border border-text/70 text-text text-lg flex items-center justify-center gap-2 hover:border-accent transition disabled:opacity-50">

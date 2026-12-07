@@ -1,6 +1,6 @@
 // Motor de patrones: configuración, render en canvas y exportación SVG
 import { UserTier } from './userTier';
-import { drawPattern, resolveParams, DrawOpts } from './patternDraw';
+import { drawPattern, resolveParams, DrawOpts, LOOP_SECONDS } from './patternDraw';
 import { SvgContext } from './svgContext';
 
 export type PatternId =
@@ -155,6 +155,7 @@ function buildOpts(config: PatternConfig, seed: number, tile = false, time = 0):
     tile,
     p: resolveParams(config.type, config.params),
     time,
+    pal: config.colors && config.colors.length > 1 ? config.colors.length : 0,
   };
 }
 
@@ -239,7 +240,9 @@ export function warpPixels(src: Uint8ClampedArray, w: number, h: number, amount:
   const f = 3.5 / m;
   const s = Math.abs(Math.floor(seed)) % 100000;
   const maxX = w - 1, maxY = h - 1;
-  const ox = time * 0.35, oy = time * 0.25; // el ruido se desliza con el tiempo
+  // El ruido recorre un círculo en el espacio de ruido y regresa al punto de partida al cerrar la vuelta (loop sin cortes)
+  const th = (time / LOOP_SECONDS) * Math.PI * 2;
+  const ox = 0.8 * Math.sin(th), oy = 0.8 * (1 - Math.cos(th));
 
   // Desplazamiento (dx, dy) de cada píxel; con animación se interpola desde una malla gruesa
   const STEP = 4;
@@ -303,6 +306,7 @@ function withPalette(ctx: any, config: PatternConfig, run: () => void) {
   const origFill = ctx.fill.bind(ctx);
   let i = 0;
   const next = () => palette[i++ % palette.length];
+  ctx.skipPalette = (n: number) => { i += n; }; // la animación salta colores para que cada elemento conserve el suyo
   ctx.stroke = (...args: any[]) => {
     if (ctx.strokeStyle === baseStroke) { ctx.strokeStyle = next(); origStroke(...args); ctx.strokeStyle = baseStroke; }
     else origStroke(...args);
@@ -311,7 +315,7 @@ function withPalette(ctx: any, config: PatternConfig, run: () => void) {
     if (ctx.fillStyle === baseFill) { ctx.fillStyle = next(); origFill(...args); ctx.fillStyle = baseFill; }
     else origFill(...args);
   };
-  try { run(); } finally { delete ctx.stroke; delete ctx.fill; }
+  try { run(); } finally { delete ctx.stroke; delete ctx.fill; delete ctx.skipPalette; }
 }
 
 export function generatePattern(

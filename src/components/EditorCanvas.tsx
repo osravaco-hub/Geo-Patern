@@ -138,7 +138,7 @@ export default function EditorCanvas({
   const active = frame(ratio);
 
   return (
-    <div className="relative w-full max-w-[640px] mx-auto aspect-square">
+    <div className="relative w-full max-w-[640px] lg:max-w-[clamp(340px,calc(100vh-480px),640px)] mx-auto aspect-square">
       {/* Lienzo real, con el tamaño del ratio elegido */}
       <div
         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 overflow-hidden shadow-lg"

@@ -82,8 +82,7 @@ export async function recordAnimation(p: RecordParams): Promise<{ blob: Blob; ex
     };
     requestAnimationFrame(loop);
   });
-  frame(p.startTime + p.seconds * p.speed);
-  await new Promise(r => setTimeout(r, 120)); // deja entrar el último cuadro
+  // Sin cuadro extra al final: el siguiente al último es el primero, y el video se repite sin pausa
   recorder.stop();
   stream.getTracks().forEach(t => t.stop());
   await stopped;
