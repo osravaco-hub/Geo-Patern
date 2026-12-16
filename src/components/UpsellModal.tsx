@@ -29,7 +29,7 @@ export default function UpsellModal({ isOpen, onClose, feature, onUpgrade }: Ups
           <p className="text-text-secondary mt-1">{t('upsell.subtitle')}</p>
         </div>
         <ul className="space-y-2 mb-6">
-          {(['plans.pro.2', 'plans.pro.3', 'plans.pro.4'] as const).map(k => (
+          {(['plans.pro.2', 'plans.pro.3', 'plans.pro.4', 'plans.pro.5'] as const).map(k => (
             <li key={k} className="flex items-center gap-2"><Check className="w-4 h-4 text-accent-ink shrink-0" />{t(k)}</li>
           ))}
         </ul>

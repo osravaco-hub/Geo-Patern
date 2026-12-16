@@ -4,6 +4,7 @@ import { PatternConfig } from '../lib/patterns';
 import { ParamKey, getPatternParams, getExtraParams, percentToStroke, strokeToPercent, supportsPins, pinEffect } from '../lib/patternParams';
 import { useI18n } from '../i18n';
 import GridEditor from './GridEditor';
+import MotifImporter from './MotifImporter';
 import { resolveGrid } from '../lib/customGrid';
 
 const LABELS: Record<ParamKey, string> = {
@@ -84,6 +85,8 @@ interface Props {
   config: PatternConfig;
   maxColors: number;
   maxPins: number;
+  motifLocked?: boolean; // importar SVG/PNG es de Pro
+  onMotifLocked?: () => void;
   saved: boolean;
   onChange: (c: PatternConfig) => void;
   onPalette: (colors: string[]) => void;
@@ -93,9 +96,10 @@ interface Props {
   onSave: () => void;
 }
 
-export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, config, maxColors, maxPins, saved, onChange, onPalette, onColorLimit, onRandom, onReset, onSave }: Props) {
+export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, config, maxColors, maxPins, motifLocked = false, onMotifLocked, saved, onChange, onPalette, onColorLimit, onRandom, onReset, onSave }: Props) {
   const { t, tl } = useI18n();
   const isGrid = config.type === 'customGrid'; // la rejilla propia trae su paleta y ya se repite sola
+  const isMotif = config.type === 'customMotif'; // el motivo propio también se repite solo
   const params = getPatternParams(config.type);
   const extras = getExtraParams(config.type);
   const pins = config.pins ?? [];
@@ -122,6 +126,7 @@ export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, co
     <div className="space-y-7">
       <h2 className="text-3xl uppercase font-semibold tracking-wide text-text">{title}</h2>
 
+      {isMotif && <MotifImporter motif={config.motif} locked={motifLocked} onLocked={() => onMotifLocked?.()} onChange={motif => onChange({ ...config, motif })} />}
       {isGrid && <GridEditor grid={resolveGrid(config.custom)} bg={config.backgroundColor} onChange={custom => onChange({ ...config, custom })} />}
 
       <div className="space-y-6">
@@ -200,7 +205,7 @@ export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, co
         </div>
       </div>
 
-      {!isGrid && <div className="space-y-4">
+      {!isGrid && !isMotif && <div className="space-y-4">
         <Switch label={t('editor.tile')} on={config.tilePattern} onToggle={() => onChange({ ...config, tilePattern: !config.tilePattern })} />
         <Switch label={t('editor.randomFill')} on={!!config.randomFillPerElement} onToggle={() => onChange({ ...config, randomFillPerElement: !config.randomFillPerElement })} />
       </div>}

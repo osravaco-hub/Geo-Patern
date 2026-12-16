@@ -22,6 +22,7 @@ const YN = ['No', 'Sí'];
 
 export const PATTERN_EXTRAS: Record<PatternId, ParamDef[]> = {
   customGrid: [D('gap', 'Espacio entre casillas', 0, 40, 1, 0, '%')],
+  customMotif: [D('size', 'Tamaño del motivo', 20, 300, 1, 90, 'px'), D('gap', 'Espacio', 0, 150, 1, 20, '%'), D('layout', 'Disposición', 0, 3, 1, 1, '', ['Cuadrícula', 'Ladrillo', 'Caída', 'Espejo']), D('turn', 'Giro', 0, 360, 5, 0, 'º'), D('alt', 'Giro alterno', 0, 180, 5, 0, 'º'), D('tint', 'Recolorear', 0, 1, 1, 0, '', YN)],
   concentricCircles: [D('rings', 'Anillos', 5, 120, 1, 42), D('curve', 'Compresión', -40, 100, 1, 0, '%'), CX, CY],
   concentricNoiseRings: [D('rings', 'Anillos', 5, 80, 1, 30), D('noise', 'Ruido', 0, 100, 1, 30, '%'), D('seg', 'Suavidad', 12, 180, 1, 60), CX, CY],
   quarterArcTruchet: [D('tile', 'Tamaño de baldosa', 20, 160, 1, 55, 'px'), D('mix', 'Mezcla de arcos', 0, 100, 1, 50, '%')],
@@ -67,6 +68,8 @@ export interface DrawOpts {
   p: Record<string, number>;
   time?: number; // segundos de animación (ya multiplicados por la velocidad); 0 o ausente = imagen fija
   grid?: CustomGrid; // diseño de la rejilla propia (solo customGrid)
+  motif?: { img: any; w: number; h: number } | null; // imagen del motivo propio ya decodificada (solo customMotif)
+  motifPending?: boolean; // hay imagen pero aún no está lista: no se dibuja nada hasta entonces
   pal?: number; // cantidad de colores de la paleta (0 = sin paleta); sirve para que los colores no salten al animar
 }
 
@@ -558,8 +561,56 @@ const customGrid: Fn = (ctx, w, h, o) => {
   }
 };
 
+// Motivo propio: cada copia del motivo con su posición, giro y espejo. La comparte el lienzo y el SVG exportado.
+export interface MotifItem { x: number; y: number; rot: number; fx: number; fy: number; s: number }
+export function motifPlacements(w: number, h: number, o: DrawOpts): MotifItem[] {
+  const S = o.p.size * o.scale; const pitch = S * (1 + o.p.gap / 100);
+  const R = Math.hypot(w, h) / 4 + pitch; // lo visible cabe en este círculo aunque se gire la imagen
+  const N = Math.ceil(R / pitch) + 1;
+  const layout = Math.round(o.p.layout); const T = o.time || 0; const th2 = cycle(o) * 2;
+  const out: MotifItem[] = [];
+  for (let row = -N; row <= N; row++) for (let col = -N; col <= N; col++) {
+    const x = w / 2 + col * pitch + (layout === 1 && (row & 1) ? pitch / 2 : 0); // ladrillo: filas alternas desplazadas
+    const y = h / 2 + row * pitch + (layout === 2 && (col & 1) ? pitch / 2 : 0); // caída: columnas alternas desplazadas
+    if (Math.hypot(x - w / 2, y - h / 2) > R) continue;
+    const odd = ((row + col) & 1) !== 0;
+    out.push({
+      x, y,
+      rot: ((o.p.turn + (odd ? o.p.alt : 0)) * Math.PI) / 180,
+      fx: layout === 3 && (col & 1) ? -1 : 1, // espejo: se voltea de columna en columna y de fila en fila
+      fy: layout === 3 && (row & 1) ? -1 : 1,
+      s: T ? 1 + 0.4 * Math.min(0, wv((col + row * 0.7) * 1.3, th2)) : 1, // al animar, se encogen en una onda y vuelven
+    });
+  }
+  return out;
+}
+
+const customMotif: Fn = (ctx, w, h, o) => {
+  if (o.motifPending) return;
+  const S = o.p.size * o.scale; const m = o.motif;
+  let iw = S, ih = S;
+  if (m) { const a = m.w / m.h; if (a >= 1) ih = S / a; else iw = S * a; }
+  if (m) { ctx.imageSmoothingEnabled = true; (ctx as any).imageSmoothingQuality = 'high'; }
+  const r = S / 2;
+  for (const it of motifPlacements(w, h, o)) {
+    ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.rot); ctx.scale(it.fx * it.s, it.fy * it.s);
+    if (m) ctx.drawImage(m.img, -iw / 2, -ih / 2, iw, ih);
+    else { // sin imagen cargada: una flor de ejemplo
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3, c = Math.cos(a), s = Math.sin(a);
+        const P = (px: number, py: number): [number, number] => [(px * c - py * s) * r, (px * s + py * c) * r];
+        const [x0, y0] = P(0, 0), [a1, b1] = P(-0.3, -0.28), [a2, b2] = P(-0.28, -0.85), [x1, y1] = P(0, -1), [a3, b3] = P(0.28, -0.85), [a4, b4] = P(0.3, -0.28);
+        ctx.moveTo(x0, y0); ctx.bezierCurveTo(a1, b1, a2, b2, x1, y1); ctx.bezierCurveTo(a3, b3, a4, b4, x0, y0); ctx.closePath();
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+};
+
 const DRAWERS: Record<PatternId, Fn> = {
-  customGrid, concentricCircles, diagonalLines, dotGrid, wavyLines, triangleGrid, squareSpiral, scandinavianCross, verticalStripes,
+  customGrid, customMotif, concentricCircles, diagonalLines, dotGrid, wavyLines, triangleGrid, squareSpiral, scandinavianCross, verticalStripes,
   voronoi, artDeco, tessellation, fractalTree, flowLines, waveField, joyDivision, quarterArcTruchet, nodeGarden,
   halftoneDots, concentricNoiseRings, chevronPattern, triangularMosaic,
 };

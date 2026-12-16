@@ -10,7 +10,7 @@ interface PricingModalProps {
 }
 
 const FREE_FEATURES = ['plans.free.1', 'plans.free.2', 'plans.free.3', 'plans.free.4', 'plans.free.5'] as const;
-const PRO_FEATURES = ['plans.pro.1', 'plans.pro.2', 'plans.pro.3', 'plans.pro.4'] as const;
+const PRO_FEATURES = ['plans.pro.1', 'plans.pro.2', 'plans.pro.3', 'plans.pro.4', 'plans.pro.5'] as const;
 
 export default function PricingModal({ isOpen, onClose, currentTier }: PricingModalProps) {
   const { t } = useI18n();

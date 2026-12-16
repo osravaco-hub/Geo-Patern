@@ -1,12 +1,14 @@
 // Motor de patrones: configuración, render en canvas y exportación SVG
 import { UserTier } from './userTier';
-import { drawPattern, resolveParams, DrawOpts, LOOP_SECONDS } from './patternDraw';
+import { drawPattern, resolveParams, DrawOpts, LOOP_SECONDS, motifPlacements } from './patternDraw';
 import { SvgContext } from './svgContext';
 import { CustomGrid, resolveGrid } from './customGrid';
+import { Motif, validMotif, getMotifImage, motifDataUrl } from './motif';
 
 export type PatternId =
   // Tu propia rejilla (todos los planes)
   | 'customGrid'
+  | 'customMotif' // importar SVG/PNG (solo Pro)
   // Ultra-básicos (guest, free, premium)
   | 'concentricCircles'
   | 'diagonalLines'
@@ -54,6 +56,7 @@ export interface PatternConfig {
   pins?: Pin[]; // Pines de densidad del semitono (posición en % del lienzo visible)
   params?: Record<string, number>; // Parámetros propios de cada patrón (ver PATTERN_EXTRAS)
   custom?: CustomGrid; // Diseño de la rejilla propia (solo type 'customGrid')
+  motif?: Motif; // Imagen importada (solo type 'customMotif')
 }
 
 export interface Pin {
@@ -65,7 +68,7 @@ export interface Pin {
 // Patrones donde la distorsión (ruido/ondas) tiene sentido
 export const DISTORTABLE_PATTERNS: PatternId[] = [
   'concentricCircles', 'diagonalLines', 'verticalStripes', 'wavyLines', 'flowLines', 'waveField',
-  'joyDivision', 'concentricNoiseRings', 'voronoi', 'nodeGarden', 'halftoneDots', 'dotGrid', 'customGrid',
+  'joyDivision', 'concentricNoiseRings', 'voronoi', 'nodeGarden', 'halftoneDots', 'dotGrid', 'customGrid', 'customMotif',
 ];
 
 export interface PatternDefinition {
@@ -78,6 +81,7 @@ export interface PatternDefinition {
 
 export const PATTERN_DEFINITIONS: PatternDefinition[] = [
   { id: 'customGrid', label: 'Crea tu rejilla', description: 'Pinta tu propio mosaico', tier: 'ultra-basic', emoji: '✎' },
+  { id: 'customMotif', label: 'Importa tu motivo', description: 'Repite tu SVG o PNG', tier: 'advanced', emoji: '⧉' },
   // Ultra-básicos
   { id: 'concentricCircles', label: 'Círculos Concéntricos', description: 'Anillos repetitivos', tier: 'ultra-basic', emoji: '◎' },
   { id: 'diagonalLines', label: 'Líneas Diagonales', description: 'Rayas en ángulo', tier: 'ultra-basic', emoji: '╱' },
@@ -142,9 +146,20 @@ export function getLockMessage(patternId: PatternId, tier: UserTier): string {
 // Las medidas están pensadas para un lado largo de 800 px y se escalan al tamaño real,
 // así la vista previa, el PNG de cualquier resolución y el SVG muestran la misma composición.
 const REF_SIZE = 800;
+const SELF_REPEATING: PatternId[] = ['customGrid', 'customMotif'];
 const CAPS: CanvasLineCap[] = ['round', 'butt', 'square'];
 
 function buildOpts(config: PatternConfig, seed: number, tile = false, time = 0): DrawOpts {
+  const params = resolveParams(config.type, config.params);
+  // Motivo propio: la imagen tiene que estar decodificada; si aún no, no se dibuja nada hasta que lo esté
+  let motif: DrawOpts['motif'] = null, motifPending = false;
+  if (config.type === 'customMotif') {
+    const m = validMotif(config.motif);
+    if (m) {
+      const img = getMotifImage(m.src, params.tint ? config.color : null);
+      if (img) motif = { img, w: m.w, h: m.h }; else motifPending = true;
+    }
+  }
   return {
     color: config.color,
     scale: config.scale,
@@ -158,10 +173,12 @@ function buildOpts(config: PatternConfig, seed: number, tile = false, time = 0):
     pins: config.pins ?? [],
     rotation: config.rotation ?? 0,
     tile,
-    p: resolveParams(config.type, config.params),
+    p: params,
     time,
     pal: config.colors && config.colors.length > 1 ? config.colors.length : 0,
     grid: config.type === 'customGrid' ? resolveGrid(config.custom) : undefined,
+    motif,
+    motifPending,
   };
 }
 
@@ -175,7 +192,7 @@ function renderPatternCore(
   time = 0
 ) {
   const { type, color, backgroundColor, density, rotation, scale } = config;
-  const tilePattern = config.tilePattern && type !== 'customGrid'; // la rejilla propia ya repite su baldosa
+  const tilePattern = config.tilePattern && !SELF_REPEATING.includes(type); // la rejilla y el motivo propios ya se repiten solos
 
   ctx.clearRect(0, 0, width, height);
   if (!skipBackground && backgroundColor && backgroundColor !== 'transparent') {
@@ -347,6 +364,7 @@ export function generatePattern(
 function calculateTileSize(type: PatternId, density: number, scale: number): number {
   const baseSizes: Record<PatternId, number> = {
     customGrid: 240,
+    customMotif: 120,
     concentricCircles: 150,
     diagonalLines: 100,
     dotGrid: 80,
@@ -391,7 +409,7 @@ export function generateSVG(
   let defs = '';
   let body: string;
 
-  if (config.tilePattern && config.type !== 'customGrid') {
+  if (config.tilePattern && !SELF_REPEATING.includes(config.type)) {
     const t = calculateTileSize(config.type, config.density, config.scale);
     const T = t * k;
     const cols = Math.ceil(width / T) + 2, rows = Math.ceil(height / T) + 2;
@@ -403,6 +421,18 @@ export function generateSVG(
     const tf = `translate(${width / 2} ${height / 2}) rotate(${config.rotation}) translate(${-(cols * T) / 2} ${-(rows * T) / 2})`;
     defs = `<pattern id="gp-tile" width="${T}" height="${T}" patternUnits="userSpaceOnUse" patternTransform="${tf}">\n${rec.out.join('\n')}\n</pattern>`;
     body = `<rect width="${width}" height="${height}" fill="url(#gp-tile)"/>`;
+  } else if (config.type === 'customMotif' && validMotif(config.motif) && buildOpts(config, seed, false, time).motif) {
+    // El motivo importado es una imagen: se incrusta una vez y se repite con <use>
+    const o = buildOpts(config, seed, false, time);
+    const m = validMotif(config.motif)!;
+    const href = motifDataUrl(m.src, o.p.tint ? config.color : null);
+    const W = width / k, H = height / k;
+    const S = o.p.size * o.scale, a = m.w / m.h, iw = a >= 1 ? S : S * a, ih = a >= 1 ? S / a : S;
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    defs = `<image id="gp-motif" x="${r2(-iw / 2)}" y="${r2(-ih / 2)}" width="${r2(iw)}" height="${r2(ih)}" href="${href}" xlink:href="${href}"/>`;
+    const uses = motifPlacements(W * 2, H * 2, o).map(it =>
+      `<use href="#gp-motif" xlink:href="#gp-motif" transform="translate(${r2(it.x)} ${r2(it.y)}) rotate(${r2((it.rot * 180) / Math.PI)}) scale(${r2(it.fx * it.s)} ${r2(it.fy * it.s)})"/>`);
+    body = `<g opacity="${r2(o.opacity)}" transform="scale(${k}) translate(${W / 2} ${H / 2}) rotate(${config.rotation}) translate(${-W} ${-H})">\n${uses.join('\n')}\n</g>`;
   } else {
     withPalette(rec, config, () => renderPatternCore(rec as any, width, height, config, seed, true, time));
     body = rec.out.join('\n');
@@ -418,5 +448,5 @@ export function generateSVG(
   }
 
   const bg = transparent ? '' : `<rect width="${width}" height="${height}" fill="${config.backgroundColor}"/>\n`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n${defs ? `<defs>${defs}</defs>\n` : ''}${bg}${body}\n</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${defs.includes('xlink:href') ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : ''} width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n${defs ? `<defs>${defs}</defs>\n` : ''}${bg}${body}\n</svg>`;
 }

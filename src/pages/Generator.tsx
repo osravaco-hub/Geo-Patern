@@ -100,6 +100,8 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
     if (savePattern(`${n} · ${new Date().toLocaleDateString(locale)}`, config, seed, ratio)) {
       setJustSaved(true);
       setTimeout(() => setJustSaved(false), 2000);
+    } else {
+      setNotice(t('gen.saveFail')); setTimeout(() => setNotice(''), 6000); // normalmente: el navegador se quedó sin espacio
     }
   };
 
@@ -241,6 +243,7 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
           <EditorPanel title={title} pinMode={pinMode} selectedPin={selPin} onPinMode={on => { setPinMode(on); if (!on) setSelPin(null); }} config={config} maxColors={maxColors} maxPins={maxPins} saved={justSaved}
             onChange={setConfig} onPalette={setPalette}
             onColorLimit={() => askPro(t('gen.moreColors', { n: maxColors }))}
+            motifLocked={tier !== 'pro'} onMotifLocked={() => askPro(t('motif.proFeature'))}
             onRandom={handleRandom} onReset={handleReset} onSave={handleSave} />
         </section>
       </main>

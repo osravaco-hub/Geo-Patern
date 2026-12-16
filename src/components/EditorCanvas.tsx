@@ -4,6 +4,7 @@ import { CanvasRatio, RATIOS, ratioDims } from '../lib/export';
 import { PBRViewMode, generateHeightMap, generateNormalMap, generateAlphaMap } from '../lib/pbrMaps';
 import { useI18n } from '../i18n';
 import { useAnimationLoop } from '../hooks/useAnimationLoop';
+import { useMotifLoaded } from '../hooks/useMotifLoaded';
 
 export const DEFAULT_MAX_PINS = 12;
 
@@ -45,6 +46,7 @@ export default function EditorCanvas({
   const pins = config.pins ?? [];
   // Los pines solo se editan en la vista de color; en los mapas su efecto ya está incluido
   const showPins = pinMode && viewMode === 'color';
+  const motifTick = useMotifLoaded(config.motif?.src); // vuelve a dibujar cuando la imagen del motivo está lista
   const localClock = useRef(0);
   const time = clock ?? localClock;
   const animating = playing && viewMode === 'color';
@@ -53,7 +55,7 @@ export default function EditorCanvas({
   const drawFrame = useCallback((seconds: number) => {
     const ctx = ref.current?.getContext('2d', { willReadFrequently: true });
     if (ctx) generatePattern(ctx, width, height, config, seed, seconds);
-  }, [config, seed, width, height]);
+  }, [config, seed, width, height, motifTick]);
 
   useAnimationLoop(animating, speed, time, drawFrame);
 
@@ -82,7 +84,7 @@ export default function EditorCanvas({
     }, 25);
 
     return () => clearTimeout(t);
-  }, [config, seed, width, height, viewMode, redraw]);
+  }, [config, seed, width, height, viewMode, redraw, motifTick]);
 
   const toPct = (e: React.PointerEvent) => {
     const r = overlay.current!.getBoundingClientRect();

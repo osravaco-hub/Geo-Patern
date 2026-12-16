@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { generatePattern, defaultConfig, PatternConfig, PatternId } from '../lib/patterns';
 import { Theme } from '../hooks/useTheme';
 import { useAnimationLoop } from '../hooks/useAnimationLoop';
+import { useMotifLoaded } from '../hooks/useMotifLoaded';
 
 interface Props {
   type: PatternId;
@@ -15,6 +16,7 @@ interface Props {
 export default function PatternPreview({ type, theme, config, seed = 42, animate = false }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const clock = useRef(0);
+  const motifTick = useMotifLoaded(config?.motif?.src);
 
   const draw = useCallback((time: number) => {
     const canvas = ref.current;
@@ -27,7 +29,7 @@ export default function PatternPreview({ type, theme, config, seed = 42, animate
       backgroundColor: dark ? '#282828' : '#FFFFFF',
     };
     generatePattern(ctx, canvas.width, canvas.height, cfg, seed, time);
-  }, [type, theme, config, seed]);
+  }, [type, theme, config, seed, motifTick]);
 
   // Dibujo fijo (cuando entra en pantalla o cambia algo)
   useEffect(() => {

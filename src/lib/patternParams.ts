@@ -6,6 +6,7 @@ export type ParamKey = 'scale' | 'rotation' | 'quantity' | 'strokeWidth' | 'dist
 // Parámetros extra por patrón (Escala está en todos)
 const EXTRA: Record<PatternId, ParamKey[]> = {
   customGrid: ['rotation'],
+  customMotif: ['rotation'],
   concentricCircles: ['rotation', 'strokeWidth'],
   diagonalLines: ['rotation', 'strokeWidth'],
   dotGrid: ['quantity'],
