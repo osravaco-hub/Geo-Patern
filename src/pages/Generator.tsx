@@ -9,6 +9,7 @@ import {
 import { CanvasRatio, ExportFormat, ExportResolution, RATIOS, exportPattern, triggerDownload, ratioDims, svgToCss, copyText } from '../lib/export';
 import { getPatternParams, randomizeExtras, supportsPins } from '../lib/patternParams';
 import { SavedPattern, savePattern } from '../lib/savedPatterns';
+import { randomGrid, resolveGrid } from '../lib/customGrid';
 import Header from '../components/Header';
 import EditorCanvas from '../components/EditorCanvas';
 import ViewModeMenu from '../components/ViewModeMenu';
@@ -87,6 +88,7 @@ export default function Generator({ initialPattern, initialSaved, onHome, onNavi
       ...(keys.includes('quantity') && { quantity: rand(40, 100, 5) }),
       ...(keys.includes('strokeWidth') && { strokeWidth: rand(1, 6, 0.5) }),
       ...(keys.includes('distortion') && { distortion: rand(10, 70) }),
+      ...(p.type === 'customGrid' && { custom: randomGrid(resolveGrid(p.custom)) }),
     }));
   };
 
