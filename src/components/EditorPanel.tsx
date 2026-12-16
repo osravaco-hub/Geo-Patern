@@ -3,6 +3,8 @@ import { Plus, X } from 'lucide-react';
 import { PatternConfig } from '../lib/patterns';
 import { ParamKey, getPatternParams, getExtraParams, percentToStroke, strokeToPercent, supportsPins, pinEffect } from '../lib/patternParams';
 import { useI18n } from '../i18n';
+import GridEditor from './GridEditor';
+import { resolveGrid } from '../lib/customGrid';
 
 const LABELS: Record<ParamKey, string> = {
   scale: 'Escala', rotation: 'Rotación', quantity: 'Cantidad', strokeWidth: 'Grosor de línea', distortion: 'Distorsión',
@@ -93,6 +95,7 @@ interface Props {
 
 export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, config, maxColors, maxPins, saved, onChange, onPalette, onColorLimit, onRandom, onReset, onSave }: Props) {
   const { t, tl } = useI18n();
+  const isGrid = config.type === 'customGrid'; // la rejilla propia trae su paleta y ya se repite sola
   const params = getPatternParams(config.type);
   const extras = getExtraParams(config.type);
   const pins = config.pins ?? [];
@@ -118,6 +121,8 @@ export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, co
   return (
     <div className="space-y-7">
       <h2 className="text-3xl uppercase font-semibold tracking-wide text-text">{title}</h2>
+
+      {isGrid && <GridEditor grid={resolveGrid(config.custom)} bg={config.backgroundColor} onChange={custom => onChange({ ...config, custom })} />}
 
       <div className="space-y-6">
         {params.map(k => (
@@ -168,7 +173,7 @@ export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, co
         </div>
       )}
 
-      <div>
+      {!isGrid && <div>
         <h3 className="text-2xl text-text mb-3">{t('editor.colorsTitle')}</h3>
         <div className="flex flex-wrap items-center gap-3 pl-2">
           {palette.map((c, i) => (
@@ -180,7 +185,7 @@ export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, co
             <Plus className="w-9 h-9" strokeWidth={1} />
           </button>
         </div>
-      </div>
+      </div>}
 
       <div>
         <h3 className="text-2xl text-text mb-3">{t('editor.bgTitle')}</h3>
@@ -195,10 +200,10 @@ export default function EditorPanel({ title, pinMode, selectedPin, onPinMode, co
         </div>
       </div>
 
-      <div className="space-y-4">
+      {!isGrid && <div className="space-y-4">
         <Switch label={t('editor.tile')} on={config.tilePattern} onToggle={() => onChange({ ...config, tilePattern: !config.tilePattern })} />
         <Switch label={t('editor.randomFill')} on={!!config.randomFillPerElement} onToggle={() => onChange({ ...config, randomFillPerElement: !config.randomFillPerElement })} />
-      </div>
+      </div>}
 
       <div className="grid grid-cols-3 gap-3">
         <button onClick={onRandom} className="h-[55px] rounded-xl bg-border text-white text-xl hover:brightness-110 transition">{t('editor.random')}</button>
