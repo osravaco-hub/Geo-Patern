@@ -12,6 +12,7 @@ export const CATEGORIES: { id: CategoryId; label: string }[] = [
 ];
 
 export const PATTERN_CATEGORY: Record<PatternId, CategoryId> = {
+  customGrid: 'cuadriculas',
   concentricCircles: 'circulos', concentricNoiseRings: 'circulos', quarterArcTruchet: 'circulos',
   diagonalLines: 'lineas', verticalStripes: 'lineas', chevronPattern: 'lineas', artDeco: 'lineas',
   wavyLines: 'ondas', flowLines: 'ondas', waveField: 'ondas', joyDivision: 'ondas',

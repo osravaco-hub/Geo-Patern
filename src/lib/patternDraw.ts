@@ -1,6 +1,7 @@
 // Dibujo de los 21 patrones. Cada patrón lee sus parámetros propios (PATTERN_EXTRAS).
 // Todo el azar usa semilla, así la vista previa, el PNG y el SVG coinciden siempre.
 import type { PatternId } from './patterns';
+import { CustomGrid, gridGeometry } from './customGrid';
 
 export interface ParamDef {
   key: string;
@@ -20,6 +21,7 @@ const CY = D('cy', 'Centro Y', -50, 50, 1, 0, '%');
 const YN = ['No', 'Sí'];
 
 export const PATTERN_EXTRAS: Record<PatternId, ParamDef[]> = {
+  customGrid: [D('gap', 'Espacio entre casillas', 0, 40, 1, 0, '%')],
   concentricCircles: [D('rings', 'Anillos', 5, 120, 1, 42), D('curve', 'Compresión', -40, 100, 1, 0, '%'), CX, CY],
   concentricNoiseRings: [D('rings', 'Anillos', 5, 80, 1, 30), D('noise', 'Ruido', 0, 100, 1, 30, '%'), D('seg', 'Suavidad', 12, 180, 1, 60), CX, CY],
   quarterArcTruchet: [D('tile', 'Tamaño de baldosa', 20, 160, 1, 55, 'px'), D('mix', 'Mezcla de arcos', 0, 100, 1, 50, '%')],
@@ -64,6 +66,7 @@ export interface DrawOpts {
   tile: boolean; // true cuando se dibuja una baldosa repetida
   p: Record<string, number>;
   time?: number; // segundos de animación (ya multiplicados por la velocidad); 0 o ausente = imagen fija
+  grid?: CustomGrid; // diseño de la rejilla propia (solo customGrid)
   pal?: number; // cantidad de colores de la paleta (0 = sin paleta); sirve para que los colores no salten al animar
 }
 
@@ -517,8 +520,46 @@ const fractalTree: Fn = (ctx, w, h, o) => {
   branch(w / 2, o.tile ? h * 0.95 : h * 0.72, o.p.length * o.scale * (o.tile ? Math.min(1, h / 600) : 1), -Math.PI / 2, 1);
 };
 
+// Rejilla propia: repite la baldosa pintada por toda la imagen. Los colores van en el propio diseño (grid.palette),
+// por eso la paleta general no se aplica aquí.
+const customGrid: Fn = (ctx, w, h, o) => {
+  const g = o.grid; if (!g) return;
+  const geo = gridGeometry(g.kind, g.n);
+  const u = (240 * o.scale) / g.n; // la baldosa mide unos 240 px de ancho a escala 1, sea cual sea la cantidad de casillas
+  const tw = geo.w * u, thh = geo.h * u;
+  const ox = w / 2 - tw / 2, oy = h / 2 - thh / 2; // una baldosa queda centrada
+  const gap = o.p.gap || 0;
+  const k = gap > 0 ? 1 - gap / 100 : 1.02; // sin espacio, las casillas se solapan apenas para que no quede una línea fina entre colores
+  const T = o.time || 0; const th2 = cycle(o) * 2;
+  const byColor: number[][] = g.palette.map(() => []);
+  g.cells.forEach((v, i) => { if (v > 0) byColor[v - 1].push(i); });
+  const a0 = -Math.ceil(ox / tw) - 1, a1 = Math.ceil((w - ox) / tw) + 1;
+  const b0 = -Math.ceil(oy / thh) - 1, b1 = Math.ceil((h - oy) / thh) + 1;
+  // Solo se dibujan las baldosas que pueden verse (la imagen visible cabe en un círculo, aunque se gire): menos peso en el lienzo y en el SVG
+  const reach = Math.hypot(w, h) / 4 + Math.hypot(tw, thh);
+  for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+    const px = ox + a * tw, py = oy + b * thh;
+    if (Math.hypot(px + tw / 2 - w / 2, py + thh / 2 - h / 2) > reach) continue;
+    for (let ci = 0; ci < byColor.length; ci++) {
+      const list = byColor[ci]; if (!list.length) continue;
+      ctx.fillStyle = g.palette[ci]; ctx.beginPath();
+      for (const i of list) {
+        const p = geo.polys[i]; const [cx, cy] = geo.centers[i];
+        // al animar, las casillas se encogen y vuelven a su tamaño en una onda que recorre la rejilla
+        const s = T ? k * (1 + 0.4 * Math.min(0, wv((a * geo.w + cx + b * geo.h + cy) * 1.1, th2))) : k;
+        for (let j = 0; j < p.length; j += 2) {
+          const x = px + (cx + (p[j] - cx) * s) * u, y = py + (cy + (p[j + 1] - cy) * s) * u;
+          if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      }
+      ctx.fill();
+    }
+  }
+};
+
 const DRAWERS: Record<PatternId, Fn> = {
-  concentricCircles, diagonalLines, dotGrid, wavyLines, triangleGrid, squareSpiral, scandinavianCross, verticalStripes,
+  customGrid, concentricCircles, diagonalLines, dotGrid, wavyLines, triangleGrid, squareSpiral, scandinavianCross, verticalStripes,
   voronoi, artDeco, tessellation, fractalTree, flowLines, waveField, joyDivision, quarterArcTruchet, nodeGarden,
   halftoneDots, concentricNoiseRings, chevronPattern, triangularMosaic,
 };

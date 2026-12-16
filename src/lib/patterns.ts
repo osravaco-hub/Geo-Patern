@@ -2,8 +2,11 @@
 import { UserTier } from './userTier';
 import { drawPattern, resolveParams, DrawOpts, LOOP_SECONDS } from './patternDraw';
 import { SvgContext } from './svgContext';
+import { CustomGrid, resolveGrid } from './customGrid';
 
 export type PatternId =
+  // Tu propia rejilla (todos los planes)
+  | 'customGrid'
   // Ultra-básicos (guest, free, premium)
   | 'concentricCircles'
   | 'diagonalLines'
@@ -50,6 +53,7 @@ export interface PatternConfig {
   lineCap?: number; // Punta de línea: 0 redonda, 1 recta, 2 cuadrada
   pins?: Pin[]; // Pines de densidad del semitono (posición en % del lienzo visible)
   params?: Record<string, number>; // Parámetros propios de cada patrón (ver PATTERN_EXTRAS)
+  custom?: CustomGrid; // Diseño de la rejilla propia (solo type 'customGrid')
 }
 
 export interface Pin {
@@ -61,7 +65,7 @@ export interface Pin {
 // Patrones donde la distorsión (ruido/ondas) tiene sentido
 export const DISTORTABLE_PATTERNS: PatternId[] = [
   'concentricCircles', 'diagonalLines', 'verticalStripes', 'wavyLines', 'flowLines', 'waveField',
-  'joyDivision', 'concentricNoiseRings', 'voronoi', 'nodeGarden', 'halftoneDots', 'dotGrid',
+  'joyDivision', 'concentricNoiseRings', 'voronoi', 'nodeGarden', 'halftoneDots', 'dotGrid', 'customGrid',
 ];
 
 export interface PatternDefinition {
@@ -73,6 +77,7 @@ export interface PatternDefinition {
 }
 
 export const PATTERN_DEFINITIONS: PatternDefinition[] = [
+  { id: 'customGrid', label: 'Crea tu rejilla', description: 'Pinta tu propio mosaico', tier: 'ultra-basic', emoji: '✎' },
   // Ultra-básicos
   { id: 'concentricCircles', label: 'Círculos Concéntricos', description: 'Anillos repetitivos', tier: 'ultra-basic', emoji: '◎' },
   { id: 'diagonalLines', label: 'Líneas Diagonales', description: 'Rayas en ángulo', tier: 'ultra-basic', emoji: '╱' },
@@ -156,6 +161,7 @@ function buildOpts(config: PatternConfig, seed: number, tile = false, time = 0):
     p: resolveParams(config.type, config.params),
     time,
     pal: config.colors && config.colors.length > 1 ? config.colors.length : 0,
+    grid: config.type === 'customGrid' ? resolveGrid(config.custom) : undefined,
   };
 }
 
@@ -168,7 +174,8 @@ function renderPatternCore(
   skipBackground = false,
   time = 0
 ) {
-  const { type, color, backgroundColor, density, rotation, scale, tilePattern } = config;
+  const { type, color, backgroundColor, density, rotation, scale } = config;
+  const tilePattern = config.tilePattern && type !== 'customGrid'; // la rejilla propia ya repite su baldosa
 
   ctx.clearRect(0, 0, width, height);
   if (!skipBackground && backgroundColor && backgroundColor !== 'transparent') {
@@ -296,7 +303,7 @@ export function warpPixels(src: Uint8ClampedArray, w: number, h: number, amount:
 // ─── Render principal (paleta + distorsión) ───────────────
 // Cada trazo o relleno que use el color principal toma el siguiente color de la paleta
 function withPalette(ctx: any, config: PatternConfig, run: () => void) {
-  const palette = config.colors && config.colors.length > 1 ? config.colors : null;
+  const palette = config.colors && config.colors.length > 1 && config.type !== 'customGrid' ? config.colors : null; // la rejilla propia lleva su paleta
   if (!palette) return run();
   ctx.strokeStyle = config.color;
   const baseStroke = ctx.strokeStyle;
@@ -339,6 +346,7 @@ export function generatePattern(
 // Calculate tile size based on pattern type and parameters
 function calculateTileSize(type: PatternId, density: number, scale: number): number {
   const baseSizes: Record<PatternId, number> = {
+    customGrid: 240,
     concentricCircles: 150,
     diagonalLines: 100,
     dotGrid: 80,
@@ -383,7 +391,7 @@ export function generateSVG(
   let defs = '';
   let body: string;
 
-  if (config.tilePattern) {
+  if (config.tilePattern && config.type !== 'customGrid') {
     const t = calculateTileSize(config.type, config.density, config.scale);
     const T = t * k;
     const cols = Math.ceil(width / T) + 2, rows = Math.ceil(height / T) + 2;
