@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { X, Shield, FileText } from 'lucide-react';
 import LanguageMenu from './LanguageMenu';
+import { CONTACT_EMAIL } from '../lib/contact';
 import { useI18n, MessageKey } from '../i18n';
 
 interface FooterProps {
   onOpenFeedback?: () => void;
 }
 
-const PRIVACY_ITEMS: MessageKey[] = ['privacy.1', 'privacy.2', 'privacy.3', 'privacy.4'];
+const PRIVACY_ITEMS: MessageKey[] = ['privacy.1', 'privacy.2', 'privacy.3', 'privacy.4', 'privacy.5'];
 const TERMS_ITEMS: MessageKey[] = ['terms.1', 'terms.2', 'terms.3'];
 
 interface LegalModalProps {
@@ -35,6 +36,11 @@ function LegalModal({ title, intro, items, icon, onClose }: LegalModalProps) {
         <ul className="list-disc pl-5 space-y-2 text-sm text-text-secondary">
           {items.map(k => <li key={k}>{t(k)}</li>)}
         </ul>
+        {CONTACT_EMAIL && (
+          <p className="text-sm text-text-secondary">
+            {t('legal.contact')} <a href={`mailto:${CONTACT_EMAIL}`} className="underline">{CONTACT_EMAIL}</a>
+          </p>
+        )}
         <button onClick={onClose} className="w-full h-10 rounded-xl bg-accent text-accent-text font-semibold hover:brightness-110">{t('common.close')}</button>
       </div>
     </div>

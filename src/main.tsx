@@ -6,7 +6,6 @@ import "./index.css";
 import App from "./App.tsx";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { I18nProvider, useI18n } from "./i18n";
-import { initAnalytics } from "./lib/analytics";
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 

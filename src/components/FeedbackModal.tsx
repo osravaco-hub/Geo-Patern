@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Send, CheckCircle2, MessageSquare } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { sendFeedback } from '../lib/contact';
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -14,17 +15,18 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
   const [category, setCategory] = useState<'bug' | 'feature' | 'general'>('general');
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    // Simula envío de feedback
-    setTimeout(() => {
-      setLoading(false);
-      setSent(true);
-    }, 600);
+    setFailed(false);
+    const ok = await sendFeedback({ email, category, message });
+    setLoading(false);
+    if (ok) setSent(true);
+    else setFailed(true);
   };
 
   const handleReset = () => {
@@ -112,6 +114,8 @@ export default function FeedbackModal({ isOpen, onClose }: FeedbackModalProps) {
                 className="w-full p-3 rounded-xl bg-background border border-border focus:border-accent outline-none text-text text-sm resize-none"
               />
             </div>
+
+            {failed && <p role="alert" className="text-sm text-red-500">{t('feedback.error')}</p>}
 
             <button
               type="submit"
