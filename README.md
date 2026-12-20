@@ -39,7 +39,3 @@ src/
 ├── lib/            # Motores de patrones, cálculo PBR y exportación
 └── pages/          # Páginas (Landing, Dashboard, Generador)
 ```
-
-## 📜 Licencia
-
-MIT
